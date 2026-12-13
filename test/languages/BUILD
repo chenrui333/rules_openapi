@@ -6,6 +6,6 @@ load("//openapi:openapi.bzl", "openapi_gen")
     codegen_cli = "@openapi_7//file",
     language = language,
     spec = "widgets.json",
-    additional_properties = {"withoutRuntimeChecks": "true"} if language == "typescript-fetch" else {},
+    spec_refs = ["schemas/Widget.json"],
     tags = ["manual"],
 ) for language in ["go", "python", "typescript-fetch"]]

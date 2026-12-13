@@ -11,9 +11,5 @@
       }
     }
   },
-  "components": {"schemas": {"Widget": {
-    "type": "object",
-    "required": ["serial"],
-    "properties": {"serial": {"type": "string"}, "note": {"type": ["string", "null"]}}
-  }}}
+  "components": {"schemas": {"Widget": {"$ref": "./schemas/Widget.json"}}}
 }

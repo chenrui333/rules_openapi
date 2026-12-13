@@ -3,5 +3,10 @@ package {{package}};
 public class {{classname}} {
     public static final String MARKER = "{{marker}}";
     {{>partials/fields}}
+    public void validate() {
+        {{#requiredVars}}
+        java.util.Objects.requireNonNull({{name}}, "{{baseName}}");
+        {{/requiredVars}}
+    }
 }
 {{/model}}{{/models}}

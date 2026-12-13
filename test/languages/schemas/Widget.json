@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "required": ["serial"],
+  "properties": {
+    "serial": {"type": "string"},
+    "note": {"type": ["string", "null"]}
+  }
+}

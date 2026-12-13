@@ -92,7 +92,19 @@ split specification and custom Java model template.
 | `openapi` | 7.28.0 | Go, Python, TypeScript Fetch (OpenAPI 3.1 fixture) |
 
 Run `bash test/languages/check.sh` with Go, Python 3 and npm to test a
-required property and a nullable OpenAPI 3.1 field. Generator 7.28.0 labels
+required property and a nullable OpenAPI 3.1 field. On Linux x86-64 with
+CPython 3.11–3.14, append `--python-runtime` to install hash-locked wheels
+in a disposable virtual environment and run generated Python validation and
+JSON round trips. The same script exercises Go JSON decoding and TypeScript
+type checking and runs the generated TypeScript converters under Node.
+
+Run `OPENAPI_TEST_JDKS=1 python3 test/consumer_test.py ConsumerTest` on Linux
+to build the same specification with Generator 5 on JDK 17 and Generator 7
+on JDK 21. The Java fixture follows `api.json` → `widget.yaml` →
+`schemas/Owner.yaml`; declare every referenced file in `spec_refs`, including
+indirect references, so changing the owner's ID invalidates the right action.
+
+Generator 7.28.0 labels
 3.1 support beta. This fixture is not a claim of complete JSON Schema support.
 
 ### Migrating from Swagger

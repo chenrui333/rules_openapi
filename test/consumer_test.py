@@ -1,9 +1,11 @@
 """Exercise a downstream module without mutating the checkout or sharing its outputs."""
 
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from zipfile import ZipFile
@@ -39,11 +41,11 @@ class ConsumerTest(unittest.TestCase):
         # Bazel owns read-only tree artifacts and directory junctions on Windows.
         self.addCleanup(subprocess.run, self.bazel + ['clean', '--expunge'], cwd=self.work, check=True)
 
-    def build(self, *flags, invalid=False):
+    def build(self, *flags, targets=('//:client', '//:unrelated'), invalid=False):
         result = subprocess.run(self.bazel + [
             'build', '--override_module=rules_openapi=' + str(ROOT),
             '--execution_log_json_file=actions.json', '--disk_cache=',
-            '//:client', '//:unrelated', *flags,
+            *targets, *flags,
         ], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8')
         if invalid:
             self.assertNotEqual(result.returncode, 0)
@@ -56,11 +58,14 @@ class ConsumerTest(unittest.TestCase):
     def test_cli_pins(self):
         module = self.work / 'MODULE.bazel'
         original = module.read_text()
-        tag = original[original.index('cli.cli('):original.index('use_repo(')]
+        start = original.index('cli.cli(')
+        tag = original[start:original.index(')\n', start) + 2]
+        invalid = tag.replace('consumer_generator', 'invalid')
         for extra, expected in [
             (tag, None),
             (tag.replace('5.0.0', '5.0.1'), 'Conflicting CLI pins'),
-            (tag.replace('consumer_generator', 'invalid').replace('5.0.0', 'bad/version'), 'expected a Maven version'),
+            (invalid.replace('5.0.0', 'bad/version'), 'expected a Maven version'),
+            (invalid.replace('sha256 = "', 'sha256 = "x'), 'expected a 64-digit hexadecimal SHA-256'),
         ]:
             with self.subTest(expected=expected):
                 module.write_text(original + extra)
@@ -74,29 +79,58 @@ class ConsumerTest(unittest.TestCase):
                 else:
                     self.assertEqual(result.returncode, 0, result.stdout)
 
+    @unittest.skipUnless(sys.platform == 'linux' and os.getenv('OPENAPI_TEST_JDKS') == '1',
+                         'opt in on Linux to download both execution JDKs')
+    def test_jdks(self):
+        log = self.build('--noremote_accept_cached', targets=('//:java17', '//:java21'))
+        # Bazel writes consecutive JSON objects, not a JSON array.
+        decoder = json.JSONDecoder()
+        offset = 0
+        runtimes = {}
+        while (start := log.find('{', offset)) != -1:
+            action, offset = decoder.raw_decode(log, start)
+            if action['mnemonic'] in ('OpenApiGenerate', 'OpenApiArchive'):
+                runtimes[action['targetLabel'], action['mnemonic']] = action['commandArgs'][0]
+
+        for jdk, version in [('17', b'5.0.0'), ('21', b'7.28.0')]:
+            with self.subTest(jdk=jdk):
+                for mnemonic in ('OpenApiGenerate', 'OpenApiArchive'):
+                    self.assertIn(f'remotejdk{jdk}_', runtimes[f'//:java{jdk}', mnemonic])
+                with ZipFile(self.work / f'bazel-bin/java{jdk}_codegen.srcjar') as sources:
+                    self.assertEqual(sources.read('.openapi-generator/VERSION').strip(), version)
+                    self.assertIn(b'class Pet ', sources.read('src/main/java/org/openapitools/client/model/Pet.java'))
+
     def test_client(self):
         actions = self.build()
         self.assertEqual(actions.count('OpenApiGenerate'), 2)
         jar = self.work / 'bazel-bin/client_codegen.srcjar'
         model = 'src/main/java/demo/model/Widget.java'
+        owner = 'src/main/java/demo/model/Owner.java'
         with ZipFile(jar) as sources:
             self.assertIn(b'getWidget(', sources.read('src/main/java/demo/api/DefaultApi.java'))
             sources.extract(model, self.work)
-        subprocess.run(['javac', '-d', '.', model, 'Main.java'], cwd=self.work, check=True)
+            sources.extract(owner, self.work)
+        subprocess.run(['javac', '-d', '.', model, owner, 'Main.java'], cwd=self.work, check=True)
         output = subprocess.check_output(['java', '-cp', '.', 'Main'], cwd=self.work, text=True)
-        self.assertEqual(output.strip(), 'safe $HOME value:123')
+        self.assertEqual(output.strip(), 'safe $HOME value:123:42')
 
         warm = self.build('--nofetch')
         self.assertNotIn('OpenApiGenerate', warm)
         self.assertNotIn('OpenApiArchive', warm)
-        ref = self.work / 'widget.yaml'
-        ref.write_text(ref.read_text().replace('serial', 'revision'))
-        changed = self.build('--nofetch')
-        self.assertEqual(changed.count('OpenApiGenerate'), 1)
-        self.assertEqual(changed.count('OpenApiArchive'), 1)
-        with ZipFile(jar) as sources:
-            self.assertIn(b'String revision;', sources.read(model))
-            self.assertNotIn(b'String serial;', sources.read(model))
+        for path, source, before, after in [
+            ('schemas/Owner.yaml', owner, 'id', 'number'),
+            ('widget.yaml', model, 'serial', 'revision'),
+        ]:
+            with self.subTest(ref=path):
+                ref = self.work / path
+                ref.write_text(ref.read_text().replace(before, after))
+                changed = self.build('--nofetch')
+                self.assertEqual(changed.count('OpenApiGenerate'), 1)
+                self.assertEqual(changed.count('OpenApiArchive'), 1)
+                with ZipFile(jar) as sources:
+                    field_type = 'Long' if source == owner else 'String'
+                    self.assertIn(f'{field_type} {after};'.encode(), sources.read(source))
+                    self.assertNotIn(f'{field_type} {before};'.encode(), sources.read(source))
 
         spec = self.work / 'api.json'
         document = json.loads(spec.read_text())
