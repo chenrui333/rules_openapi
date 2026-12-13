@@ -67,6 +67,20 @@ split specification and custom Java model template.
 | `swagger` | 3.0.0-rc1 | Java only; Go rejection tested |
 | `swaggerv3` | 3.0.43 | Java, Go |
 | `openapi` | 3.3.4, 4.3.1, 5.0.0 | Java, Go; Scala STTP on 4 and 5 |
+| `openapi` | 7.28.0 | Go, Python, TypeScript Fetch (OpenAPI 3.1 fixture) |
+
+Run `bash test/languages/check.sh` with Go, Python 3 and npm to test a
+required property and a nullable OpenAPI 3.1 field. Generator 7.28.0 labels
+3.1 support beta. This fixture is not a claim of complete JSON Schema support.
+
+### Migrating from Swagger
+
+Select a pinned OpenAPI CLI per target before changing downstream imports.
+The Petstore Java defaults change from `io.swagger.client` to
+`org.openapitools.client`; compare packages, library dependencies, generated
+models and templates. Keep the old target until consumers compile and pass
+their tests. The default remains Swagger 2.4.16. `language = "go"` selects
+a JVM-based generator, not the native go-swagger tool.
 
 The Bzlmod matrix covers Bazel 7.7.3, 8.9.0 and the pinned Bazel 9 version.
 Run `make test` on Linux or macOS with Python 3, `unzip`, `shasum` and a

@@ -36,6 +36,7 @@ jobs:
           - os: ubuntu-24.04
             bazel: '8.9.0'
             suite: consumer
+            languages: true
           - os: windows-2025
             suite: windows
     runs-on: ${{ matrix.os }}
@@ -57,6 +58,9 @@ jobs:
     - name: Generate, rebuild and consume
       if: matrix.suite == 'full'
       run: make test
+    - name: Consume OpenAPI 3.1 clients
+      if: matrix.languages
+      run: bash test/languages/check.sh
     - name: Check downstream compatibility
       if: matrix.suite == 'consumer'
       run: python3 test/consumer_test.py ConsumerTest

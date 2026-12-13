@@ -42,4 +42,10 @@ test_clis.cli(
     version = "3.0.43",
     sha256 = "5480e649661f132bdc547cd4ec3a7f334b9f57a33ee9b3e857af9c7b5f5be6c2",
 )
-use_repo(test_clis, "swagger_rc", "openapi_3", "openapi_4", "openapi_5", "swagger_3")
+test_clis.cli(
+    name = "openapi_7",
+    provider = "openapi",
+    version = "7.28.0",
+    sha256 = "5790e99b92fb0d3c423aebe524222fbb7b835e7088bafcc4f241f93f73845b00",
+)
+use_repo(test_clis, "swagger_rc", "openapi_3", "openapi_4", "openapi_5", "openapi_7", "swagger_3")
