@@ -29,17 +29,23 @@ class GeneratorOptionsTest(unittest.TestCase):
 
 
 class ConsumerTest(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        # Share the Bazel server and downloaded repositories, never the checkout.
         temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.work = Path(temp.name) / 'consumer'
-        shutil.copytree(TEST / 'consumer', self.work)
-        shutil.copy(TEST / 'petstore.yaml', self.work)
-        shutil.copy(ROOT / '.bazelversion', self.work)
-        (self.work / 'BUILD.bazel.in').rename(self.work / 'BUILD.bazel')
-        self.bazel = ['bazel', '--output_base=' + temp.name + '/output']
+        cls.addClassCleanup(temp.cleanup)
+        cls.work = Path(temp.name) / 'consumer'
+        cls.work.mkdir()
+        shutil.copy(ROOT / '.bazelversion', cls.work)
+        cls.bazel = ['bazel', '--output_base=' + temp.name + '/output']
         # Bazel owns read-only tree artifacts and directory junctions on Windows.
-        self.addCleanup(subprocess.run, self.bazel + ['clean', '--expunge'], cwd=self.work, check=True)
+        cls.addClassCleanup(subprocess.run, cls.bazel + ['clean', '--expunge'], cwd=cls.work, check=True)
+
+    def setUp(self):
+        # Restore the BUILD, module tags and edited schemas before every case.
+        shutil.copytree(TEST / 'consumer', self.work, dirs_exist_ok=True)
+        shutil.copy(TEST / 'petstore.yaml', self.work)
+        (self.work / 'BUILD.bazel.in').replace(self.work / 'BUILD.bazel')
 
     def build(self, *flags, targets=('//:client', '//:unrelated'), invalid=False):
         result = subprocess.run(self.bazel + [
