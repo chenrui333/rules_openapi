@@ -84,10 +84,15 @@ openapi_gen(name, spec, language, **options)
 This generates a `.srcjar` archive containing generated source files from a given openapi specification.
 
 Declare local references in `spec_refs` and use relative `$ref` paths.
-Remote references can require network access during generation. `template_dir`
-accepts a generated directory or a filegroup with at least one top-level
-template and optional nested partials. `import_mappings` takes the CLI's
-comma-separated string.
+Treat specs, generator plugins and templates as trusted build inputs. Remote
+references may bypass Bazel's input tracking and return stale cached output.
+Vendor them locally, declare `spec_refs`, and enforce network isolation in
+the sandbox or remote executor. `--nofetch` only controls repository fetching.
+The archive step checks portable entry names; it does not isolate the generator.
+
+`template_dir` accepts a generated directory or a filegroup with at least one
+top-level template and optional nested partials. `import_mappings` takes the
+CLI's comma-separated string.
 
 For a renamed standalone JAR, set `codegen_cli_provider` to `swagger`,
 `swaggerv3` or `openapi`. With OpenAPI Generator, also supply
