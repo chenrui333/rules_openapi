@@ -81,6 +81,33 @@ Load `openapi_gen` in BUILD files from `@io_bazel_rules_openapi`.
 When migrating, `bazel_dep(name = "rules_openapi", repo_name = "io_bazel_rules_openapi")`
 keeps these load statements working. New consumers should use Bzlmod.
 
+### Testing a release candidate
+
+From a clean checkout with Python 3.12+, Node, curl, Bazelisk and a full JDK,
+run `python3 tools/release.py 0.0.1`. This example version is disposable.
+The script packages **committed HEAD** twice, checks reproducibility, uses a
+checksum-pinned `publish-to-bcr` CLI to generate an entry, and installs it
+from a temporary file registry. The standalone `.bcr/test` module uses the
+version from the archive, not a local override. No tag or release is created.
+Use `USE_BAZEL_VERSION` to repeat on another supported Bazel line.
+
+The [release workflow](.github/workflows/release.yml) defaults to a dry run.
+Live operations are separate manual dispatches from `master`, each requiring
+the exact operation and version confirmation plus a protected GitHub
+environment with required reviewers. Before enabling either:
+
+1. Confirm module-name ownership and the [BCR requirements](https://github.com/bazelbuild/bazel-central-registry/blob/main/docs/README.md).
+   The unrelated `tomato-bazel` third-party registry also uses `rules_openapi`;
+   check registry order before combining those ecosystems.
+2. Review the [changelog](CHANGELOG.md), approve a version and restrict the
+   `release` and `submit-bcr` environments to `master`. Require independent
+   reviewers, disallow self-approval and restrict tag changes.
+3. For BCR submission, provision the configured registry fork and an
+   environment-only `publish_token` scoped to the required fork and PR work.
+   Never add a repository-wide fallback token. Submission checks that the
+   released tag points to the tested commit and its asset has the expected
+   digest. It opens a draft registry PR, not an automatic registry merge.
+
 ## OpenAPI generator
 
 The default is Swagger Codegen 2.4.16 for Swagger 2.0 specs. For OpenAPI 3.0,

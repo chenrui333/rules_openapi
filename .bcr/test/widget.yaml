@@ -1,0 +1,19 @@
+swagger: "2.0"
+info:
+  title: Registry consumer
+  version: "1.0"
+paths:
+  /widget:
+    get:
+      operationId: getWidget
+      responses:
+        "200":
+          description: A widget
+          schema:
+            $ref: "#/definitions/Widget"
+definitions:
+  Widget:
+    type: object
+    properties:
+      serial:
+        type: string

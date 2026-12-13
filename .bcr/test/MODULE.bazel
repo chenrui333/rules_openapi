@@ -1,0 +1,4 @@
+module(name = "registry_consumer")
+
+# The release archive pins this dependency to its own version.
+bazel_dep(name = "rules_openapi", version = "0.0.0")

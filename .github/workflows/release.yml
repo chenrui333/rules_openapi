@@ -1,0 +1,137 @@
+name: Release
+
+on:
+  pull_request:
+    branches: [master]
+    paths: &package
+      - '.bcr/**'
+      - '.github/workflows/release.yml'
+      - 'tools/release.py'
+      - 'openapi/**'
+      - 'MODULE.bazel'
+      - '.bazelversion'
+  push:
+    branches: [master]
+    paths: *package
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [dry-run, release, submit-bcr]
+        required: true
+      version:
+        description: Version (X.Y.Z, no v prefix)
+        type: string
+        required: true
+      confirm:
+        description: 'For publication, type exactly "release vX.Y.Z" or "submit-bcr vX.Y.Z"'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.pull_request.number || inputs.version }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VERSION: ${{ inputs.version || '0.0.1' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.test.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+      - name: Build twice and install via a disposable registry
+        id: test
+        shell: bash
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          python3 tools/release.py "$VERSION" | tee "$RUNNER_TEMP/test.log"
+          digest=$(tail -n1 "$RUNNER_TEMP/test.log")
+          [[ $digest =~ ^[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      # An environment name alone can silently create an unprotected environment.
+      - name: Require an explicit operation and configured reviewers
+        if: github.event_name == 'workflow_dispatch' && inputs.operation != 'dry-run'
+        env:
+          OPERATION: ${{ inputs.operation }}
+          CONFIRM: ${{ inputs.confirm }}
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.test.outputs.digest }}
+        run: |
+          [[ $GITHUB_REPOSITORY == chenrui333/rules_openapi && $GITHUB_REF == refs/heads/master ]]
+          [[ $OPERATION == release || $OPERATION == submit-bcr ]]
+          [[ $CONFIRM == "$OPERATION v$VERSION" ]]
+          # Never take over another project's registry entry or replace a version.
+          status=$(curl -sS -o "$RUNNER_TEMP/metadata.json" -w '%{http_code}' \
+            https://raw.githubusercontent.com/bazelbuild/bazel-central-registry/main/modules/rules_openapi/metadata.json)
+          if [[ $status != 404 ]]; then
+            [[ $status == 200 ]]
+            jq -e --arg version "$VERSION" '
+              .repository == ["github:chenrui333/rules_openapi"] and
+              (.versions | type == "array" and index($version) == null)
+            ' "$RUNNER_TEMP/metadata.json"
+          fi
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/branches/master" --jq .commit.sha) == "$GITHUB_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/environments/$OPERATION" |
+            jq -e 'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length > 0))'
+          if [[ $OPERATION == submit-bcr ]]; then
+            # Only submit the public asset tested at this exact master commit.
+            [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/v$VERSION" --jq .sha) == "$GITHUB_SHA" ]]
+            gh release view "v$VERSION" --json isDraft,isPrerelease | jq -e '(.isDraft == false) and (.isPrerelease == false)'
+            gh release download "v$VERSION" -p "rules_openapi-$VERSION.tar.gz"
+            echo "$DIGEST  rules_openapi-$VERSION.tar.gz" | sha256sum --check
+          fi
+
+  release:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'release' && github.ref == 'refs/heads/master'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Package the tested commit
+        env:
+          DIGEST: ${{ needs.check.outputs.digest }}
+        run: |
+          python3 tools/release.py "$VERSION" --output-dir dist
+          echo "$DIGEST  dist/rules_openapi-$VERSION.tar.gz" | sha256sum --check
+      - name: Publish a new GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/branches/master" --jq .commit.sha) == "$GITHUB_SHA" ]]
+          existing=$(git ls-remote --tags origin "refs/tags/v$VERSION")
+          [[ -z $existing ]]
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes \
+            "dist/rules_openapi-$VERSION.tar.gz" "dist/rules_openapi-$VERSION.tar.gz.sha256"
+
+  submit-bcr:
+    needs: check
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'submit-bcr' && github.ref == 'refs/heads/master'
+    uses: bazel-contrib/publish-to-bcr/.github/workflows/publish.yaml@1ae09341a6014e9bea052879c42392ac6b8b632c # v1.7.0
+    with:
+      environment: submit-bcr
+      tag_name: v${{ inputs.version }}
+      registry_fork: chenrui333/bazel-central-registry
+      draft: true
+      attest: false
+      download_default_release_artifacts: false
+    secrets:
+      # The called job reads the same-named secret from its protected environment.
+      publish_token: ${{ secrets.publish_token }}
