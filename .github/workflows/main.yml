@@ -64,6 +64,9 @@ jobs:
     - name: Check downstream compatibility
       if: matrix.suite == 'consumer'
       run: python3 test/consumer_test.py ConsumerTest
+    - name: Check Bazel 7 WORKSPACE migration
+      if: startsWith(matrix.bazel, '7.')
+      run: bash test/workspace.sh
     - name: Generate and consume Windows clients
       if: matrix.suite == 'windows'
       shell: pwsh
