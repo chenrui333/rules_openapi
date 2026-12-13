@@ -71,7 +71,7 @@ def _impl(ctx):
     ctx.actions.run(
         mnemonic = "OpenApiArchive",
         executable = runtime.java_executable_exec_path,
-        arguments = [ctx.file._archive.path, tree.path, ctx.outputs.codegen.path],
+        arguments = ["-cp", ctx.file._archive.dirname, "Archive", tree.path, ctx.outputs.codegen.path],
         inputs = depset([tree, ctx.file._archive], transitive = [runtime.files]),
         outputs = [ctx.outputs.codegen],
         toolchain = _RUNTIME,
@@ -97,7 +97,7 @@ openapi_gen = rule(
         "system_properties": attr.string_dict(),
         "type_mappings": attr.string_dict(),
         "import_mappings": attr.string(),
-        "_archive": attr.label(default = Label("//openapi:Archive.java"), allow_single_file = True),
+        "_archive": attr.label(default = Label("//openapi:archive_tool"), cfg = "exec", allow_single_file = True),
         "codegen_cli": attr.label(
             cfg = "exec",
             default = Label("@io_bazel_rules_openapi_cli//file"),
