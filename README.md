@@ -38,6 +38,28 @@ openapi_gen(
 `bazel build //:client` produces `bazel-bin/client_codegen.srcjar`.
 Use `--output_groups=sources` to request the unpacked tree instead.
 
+### Bazel 7 WORKSPACE migration
+
+When Bzlmod is disabled, loading the rule file during WORKSPACE evaluation
+can introduce a cycle before `rules_java` is registered. Declare the CLI
+using the repository-only entry point after adding the rules repository:
+
+```python
+local_repository(name = "io_bazel_rules_openapi", path = "../rules_openapi")
+load("@io_bazel_rules_openapi//openapi:extensions.bzl", "cli_repository")
+
+cli_repository(
+    name = "io_bazel_rules_openapi_cli",
+    provider = "swagger",
+    version = "2.4.16",
+    sha256 = "154b5a37254a3021a8cb669a1c57af78b45bb97e89e0425e3f055b1c79f74a93",
+)
+```
+
+Load `openapi_gen` in BUILD files from `@io_bazel_rules_openapi`.
+When migrating, `bazel_dep(name = "rules_openapi", repo_name = "io_bazel_rules_openapi")`
+keeps these load statements working. New consumers should use Bzlmod.
+
 ## OpenAPI generator
 
 The default is Swagger Codegen 2.4.16 for Swagger 2.0 specs. For OpenAPI 3.0,
