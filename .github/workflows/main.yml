@@ -18,15 +18,30 @@ permissions:
 
 concurrency:
   group: main-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-24.04, macos-15 ]
+        include:
+          - os: ubuntu-24.04
+            suite: full
+          - os: macos-15
+            suite: full
+          - os: ubuntu-24.04
+            bazel: '7.7.3'
+            suite: consumer
+          - os: ubuntu-24.04
+            bazel: '8.9.0'
+            suite: consumer
+          - os: windows-2025
+            suite: smoke
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      USE_BAZEL_VERSION: ${{ matrix.bazel }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
     - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
@@ -34,5 +49,13 @@ jobs:
         bazelisk-cache: true
         repository-cache: true
         cache-save: ${{ github.event_name == 'push' }}
-    - name: Test
+        cache-version: ${{ matrix.bazel || 'pinned' }}
+    - name: Generate, rebuild and consume
+      if: matrix.suite == 'full'
       run: make test
+    - name: Check downstream compatibility
+      if: matrix.suite == 'consumer'
+      run: python3 test/consumer_test.py ConsumerTest
+    - name: Generate Windows clients
+      if: matrix.suite == 'smoke'
+      run: bazel --output_user_root=D:/b build //test:petstore_java //test:openapi_5_java
