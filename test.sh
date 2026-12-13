@@ -4,6 +4,7 @@ cd "$(dirname "$0")"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+python3 test/archive_test.py
 bazel build //test/...
 for jar in bazel-bin/test/*_java*_codegen.srcjar; do
     unzip -p "$jar" '*/Pet.java' | grep 'class Pet' > /dev/null
