@@ -136,11 +136,26 @@ Treat specs, generator plugins and templates as trusted build inputs. Remote
 references may bypass Bazel's input tracking and return stale cached output.
 Vendor them locally, declare `spec_refs`, and enforce network isolation in
 the sandbox or remote executor. `--nofetch` only controls repository fetching.
-The archive step checks portable entry names; it does not isolate the generator.
+The archive step rejects ambiguous entries (including case, canonical Unicode
+and trailing dot/space collisions); it does not isolate the generator. Use
+unique model names across platforms. A case-insensitive filesystem can
+already overwrite files during generation, before packaging sees them.
 
 `template_dir` accepts a generated directory or a filegroup with at least one
 top-level template and optional nested partials. `import_mappings` takes the
 CLI's comma-separated string.
+The CLI parses these strings, including commas, after Bazel passes each
+argument literally. Only use trusted plugins. `deps` accepts Java targets
+or filegroups containing exclusively JAR files.
+
+### Troubleshooting references
+
+If a URL changes but Bazel returns an older client, the response was not in
+the action key. Replace the URL with a relative path, vendor the schema
+and list every referenced file, including nested references, in `spec_refs`.
+Run a sandboxed build with `--sandbox_default_allow_network=false` and check
+the resulting model. A generator validation error about an unresolved
+reference usually means a missing declared file or incorrect relative path.
 
 For a renamed standalone JAR, set `codegen_cli_provider` to `swagger`,
 `swaggerv3` or `openapi`. With OpenAPI Generator, also supply
