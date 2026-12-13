@@ -192,5 +192,16 @@ directory. `import_mappings` takes the CLI's comma-separated string.
   </tbody>
 </table>
 
+### Selecting a JDK
+
+By default `openapi_gen` uses the configured Java runtime
+(`--java_runtime_version`). When cross-compiling, the target JDK may not
+run on the execution platform. Add `bazel_dep(name = "rules_java", version = "9.1.0")`
+and set `java_runtime = "@rules_java//toolchains:current_java_runtime"` on
+the rule to resolve the execution JDK (`--tool_java_runtime_version`).
+To pin one target without changing other clients, use
+`java_runtime = "@rules_java//toolchains:remotejdk_17"` instead.
+Use a JDK compatible with your generator; the packager needs Java 11 or newer.
+
 For custom generators, `deps` accepts Java targets exposing `JavaInfo`
 or standalone JAR files. Include the generator's runtime dependencies.

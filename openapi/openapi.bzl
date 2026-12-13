@@ -1,5 +1,6 @@
 """Generate source archives with Swagger Codegen or OpenAPI Generator."""
 
+load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load(":extensions.bzl", "cli_repository")
 
@@ -15,7 +16,10 @@ def _pairs(values):
     return ",".join(["%s=%s" % (k, v) for k, v in values.items()])
 
 def _impl(ctx):
-    runtime = ctx.toolchains[_RUNTIME].java_runtime
+    # Preserve --java_runtime_version unless the caller selects an execution JDK.
+    runtime = ctx.attr.java_runtime[java_common.JavaRuntimeInfo] if ctx.attr.java_runtime else ctx.toolchains[_RUNTIME].java_runtime
+    if runtime.version and runtime.version < 11:
+        fail("openapi_gen requires Java 11 or newer, got %s" % runtime.version, attr = "java_runtime")
     cli = ctx.file.codegen_cli
     tree = ctx.actions.declare_directory(ctx.label.name)
     jars = depset(direct = [cli], transitive = [
@@ -27,7 +31,8 @@ def _impl(ctx):
     # The old Handlebars renderer reflects on java.util.Collections$EmptyMap.
     if cli.basename == "swagger-codegen-cli-3.0.0-rc1.jar":
         args.add("--add-opens=java.base/java.util=ALL-UNNAMED")
-    args.add_joined("-cp", jars, join_with = ctx.configuration.host_path_separator)
+    separator = ";" if runtime.java_executable_exec_path.endswith(".exe") else ":"
+    args.add_joined("-cp", jars, join_with = separator)
     properties = "-D"
     if "/swaggerv3/" in cli.path or "io_swagger_codegen_v3_swagger_codegen_cli" in cli.path:
         args.add_all(["io.swagger.codegen.v3.cli.SwaggerCodegen", "generate", "-l"])
@@ -85,6 +90,11 @@ openapi_gen = rule(
     implementation = _impl,
     toolchains = [_RUNTIME],
     attrs = {
+        "java_runtime": attr.label(
+            cfg = "exec",
+            providers = [java_common.JavaRuntimeInfo],
+            doc = "Execution JDK for generation and packaging. Defaults to the configured Java runtime.",
+        ),
         "deps": attr.label_list(allow_files = [".jar"]),
         "spec": attr.label(mandatory = True, allow_single_file = [".json", ".yaml", ".yml"]),
         "spec_refs": attr.label_list(allow_files = [".json", ".yaml", ".yml"]),
