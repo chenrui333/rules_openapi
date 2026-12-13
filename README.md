@@ -92,8 +92,8 @@ version from the archive, not a local override. No tag or release is created.
 Use `USE_BAZEL_VERSION` to repeat on another supported Bazel line.
 
 The [release workflow](.github/workflows/release.yml) defaults to a dry run.
-See [publishing and recovery](RELEASING.md) for approval requirements,
-immutable releases, BCR review and yanking.
+See [publishing and recovery](RELEASING.md) for manual release triggers,
+provenance, BCR review and yanking.
 
 ## OpenAPI generator
 

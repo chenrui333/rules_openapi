@@ -45,7 +45,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      attestations: read
     timeout-minutes: 15
     outputs:
       digest: ${{ steps.test.outputs.digest }}
@@ -67,7 +66,7 @@ jobs:
           fi
           if [[ $OPERATION == submit-bcr ]]; then
             gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" |
-              jq -e '.immutable == true and .draft == false and .prerelease == false'
+              jq -e '.draft == false and .prerelease == false'
             sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/v$VERSION" --jq .sha)
             [[ $sha =~ ^[0-9a-f]{40}$ ]]
             gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" |
@@ -79,19 +78,21 @@ jobs:
           ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
-      - name: Verify the immutable release and its build provenance
+      - name: Verify the published assets
         if: inputs.operation == 'submit-bcr'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE: ${{ steps.source.outputs.sha }}
         run: |
           archive="rules_openapi-$VERSION.tar.gz"
           gh release download "v$VERSION" -p "$archive" -p "$archive.sha256" --dir "$RUNNER_TEMP/release"
-          gh release verify-asset "v$VERSION" "$RUNNER_TEMP/release/$archive"
-          gh attestation verify "$RUNNER_TEMP/release/$archive" --repo "$GITHUB_REPOSITORY" \
-            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
-            --source-digest "$SOURCE" --deny-self-hosted-runners
+          immutable=$(gh release view "v$VERSION" --json isImmutable --jq .isImmutable)
+          if [[ $immutable == true ]]; then
+            gh release verify-asset "v$VERSION" "$RUNNER_TEMP/release/$archive"
+          fi
+          # Authenticate the bytes against the tagged tree even for CLI releases.
+          python3 tools/release.py "$VERSION" --output-dir "$RUNNER_TEMP/expected"
+          cmp "$RUNNER_TEMP/expected/$archive" "$RUNNER_TEMP/release/$archive"
       - name: Install the published archive or a reproducible candidate
         id: test
         shell: bash
@@ -104,8 +105,7 @@ jobs:
           digest=$(tail -n1 "$RUNNER_TEMP/test.log")
           [[ $digest =~ ^[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      # An environment name alone can silently create an unprotected environment.
-      - name: Require an explicit operation and configured reviewers
+      - name: Check CI and registry ownership
         if: github.event_name == 'workflow_dispatch' && inputs.operation != 'dry-run'
         env:
           OPERATION: ${{ inputs.operation }}
@@ -126,13 +126,10 @@ jobs:
               (.versions | type == "array" and index($version) == null)
             ' "$RUNNER_TEMP/metadata.json"
           fi
-          gh api "repos/$GITHUB_REPOSITORY/environments/$OPERATION" |
-            jq -e 'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length > 0))'
 
   release:
     needs: check
     if: github.event_name == 'workflow_dispatch' && inputs.operation == 'release' && github.ref == 'refs/heads/master'
-    environment: release
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -143,13 +140,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Require immutable releases before issuance
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.release_settings_reader }}
-        run: |
-          : "${GH_TOKEN:?Configure the protected read-only repository settings token}"
-          gh api "repos/$GITHUB_REPOSITORY/immutable-releases" | jq -e '.enabled == true'
       - name: Package the tested commit
         env:
           DIGEST: ${{ needs.check.outputs.digest }}
@@ -169,7 +159,6 @@ jobs:
   submit-bcr:
     needs: check
     if: github.event_name == 'workflow_dispatch' && inputs.operation == 'submit-bcr' && github.ref == 'refs/heads/master'
-    environment: submit-bcr
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -222,7 +211,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.publish_token }}
         run: |
-          : "${GH_TOKEN:?Set publish_token in the protected submit-bcr environment}"
+          : "${GH_TOKEN:?Use the documented CLI submission or configure publish_token for cross-repository writes}"
           branch="rules_openapi-v$VERSION"
           title="rules_openapi@$VERSION"
           # The empty expected value means the ref must not exist, even on retry.

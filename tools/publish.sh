@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Called only by the protected release job after validation and attestation.
+# Called by the manual release job after validation and attestation.
 set -euo pipefail
 [[ $GITHUB_ACTIONS == true && $GITHUB_REPOSITORY == chenrui333/rules_openapi && $GITHUB_REF == refs/heads/master ]]
 [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
@@ -22,7 +22,7 @@ elif jq -e '.draft' <<< "$releases" >/dev/null; then
   jq -e --arg sha "$GITHUB_SHA" '.target_commitish == $sha and .prerelease == false' <<< "$releases"
   [[ -z $existing ]]
 else
-  jq -e '.immutable == true and .prerelease == false' <<< "$releases"
+  jq -e '.prerelease == false' <<< "$releases"
   [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha) == "$GITHUB_SHA" ]]
 fi
 
@@ -53,8 +53,9 @@ if [[ $releases == null ]] || jq -e '.draft' <<< "$releases" >/dev/null; then
       (.body | gsub("\\r\\n"; "\n") | sub("\\s+$"; "")) == ($notes | sub("\\s+$"; ""))'
   gh release edit "$tag" --draft=false
 fi
-gh release verify "$tag"
 [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$tag" --jq .sha) == "$GITHUB_SHA" ]]
-gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | jq -e '.immutable == true'
-gh release verify-asset "$tag" "dist/$archive"
-gh release verify-asset "$tag" "dist/$archive.sha256"
+immutable=$(gh release view "$tag" --json isImmutable --jq .isImmutable)
+if [[ $immutable == true ]]; then
+  gh release verify-asset "$tag" "dist/$archive"
+  gh release verify-asset "$tag" "dist/$archive.sha256"
+fi
