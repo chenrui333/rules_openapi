@@ -55,7 +55,7 @@ def package(source, version, dest):
     return archive, digest
 
 
-def install(work, version, archive, digest):
+def install(work, version, archive, digest, *, published=False):
     registry = work / 'registry'
     cli = work / 'publish.mjs'
     subprocess.run(['curl', '-fsSL', '-o', cli,
@@ -83,9 +83,11 @@ def install(work, version, archive, digest):
         'integrity': 'sha256-' + base64.b64encode(digest).decode(),
     }:
         raise SystemExit(f'Unexpected registry source: {info}')
-    # Change only the transport. Bazel must still verify the published integrity.
-    info['url'] = archive.as_uri()
-    source.write_text(json.dumps(info))
+    # Only the unpublished candidate uses local transport. A real submission
+    # must also work via the release URL with exactly the verified digest.
+    if not published:
+        info['url'] = archive.as_uri()
+        source.write_text(json.dumps(info))
     consumer = templates / 'test'
     (work / prefix / '.bazelversion').rename(consumer / '.bazelversion')
     subprocess.run([
@@ -102,12 +104,25 @@ def install(work, version, archive, digest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('version', help='X.Y.Z, without the tag prefix')
-    parser.add_argument('--output-dir', type=Path, help='Package only, without running the installation test')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--output-dir', type=Path, help='Package only, without running the installation test')
+    mode.add_argument('--verify-archive', type=Path, help='Install a published archive with its adjacent .sha256 file')
     args = parser.parse_args()
     if not re.fullmatch(r'(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}', args.version):
         parser.error('expected a release version X.Y.Z')
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
+        if args.verify_archive:
+            archive = args.verify_archive.resolve()
+            if archive.name != f'rules_openapi-{args.version}.tar.gz':
+                parser.error('archive filename does not match the requested version')
+            with archive.open('rb') as f:
+                digest = hashlib.file_digest(f, 'sha256').digest()
+            if Path(f'{archive}.sha256').read_text() != f'{digest.hex()}  {archive.name}\n':
+                raise SystemExit('Release checksum mismatch')
+            install(work, args.version, archive, digest, published=True)
+            print(digest.hex())
+            return
         source = work / 'source'
         subprocess.run(['git', 'archive', '-o', work / 'head.tar', 'HEAD'], cwd=ROOT, check=True)
         with tarfile.open(work / 'head.tar') as tar:

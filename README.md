@@ -92,21 +92,8 @@ version from the archive, not a local override. No tag or release is created.
 Use `USE_BAZEL_VERSION` to repeat on another supported Bazel line.
 
 The [release workflow](.github/workflows/release.yml) defaults to a dry run.
-Live operations are separate manual dispatches from `master`, each requiring
-the exact operation and version confirmation plus a protected GitHub
-environment with required reviewers. Before enabling either:
-
-1. Confirm module-name ownership and the [BCR requirements](https://github.com/bazelbuild/bazel-central-registry/blob/main/docs/README.md).
-   The unrelated `tomato-bazel` third-party registry also uses `rules_openapi`;
-   check registry order before combining those ecosystems.
-2. Review the [changelog](CHANGELOG.md), approve a version and restrict the
-   `release` and `submit-bcr` environments to `master`. Require independent
-   reviewers, disallow self-approval and restrict tag changes.
-3. For BCR submission, provision the configured registry fork and an
-   environment-only `publish_token` scoped to the required fork and PR work.
-   Never add a repository-wide fallback token. Submission checks that the
-   released tag points to the tested commit and its asset has the expected
-   digest. It opens a draft registry PR, not an automatic registry merge.
+See [publishing and recovery](RELEASING.md) for manual release triggers,
+provenance, BCR review and yanking.
 
 ## OpenAPI generator
 
