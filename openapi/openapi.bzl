@@ -15,6 +15,24 @@ def openapi_repositories(codegen_cli_version = "2.4.16", codegen_cli_sha256 = "1
 def _pairs(values):
     return ",".join(["%s=%s" % (k, v) for k, v in values.items()])
 
+def _provider(ctx, cli):
+    if ctx.attr.codegen_cli_provider:
+        return ctx.attr.codegen_cli_provider
+    if "/swaggerv3/" in cli.path or "io_swagger_codegen_v3_swagger_codegen_cli" in cli.path:
+        return "swaggerv3"
+    if cli.basename.startswith("swagger-codegen-cli-"):
+        return "swagger"
+    return "openapi"
+
+def _template_root(files):
+    if len(files) == 1 and files[0].is_directory:
+        return files[0].path
+    # A top-level template anchors the directory, independent of filegroup order.
+    root = min([f.dirname for f in files])
+    if any([f.is_directory or (f.dirname != root and not f.dirname.startswith(root + "/")) for f in files]):
+        fail("Expected one directory or template files under a common top-level template", attr = "template_dir")
+    return root or "."
+
 def _impl(ctx):
     # Preserve --java_runtime_version unless the caller selects an execution JDK.
     runtime = ctx.attr.java_runtime[java_common.JavaRuntimeInfo] if ctx.attr.java_runtime else ctx.toolchains[_RUNTIME].java_runtime
@@ -34,14 +52,24 @@ def _impl(ctx):
     separator = ";" if runtime.java_executable_exec_path.endswith(".exe") else ":"
     args.add_joined("-cp", jars, join_with = separator)
     properties = "-D"
-    if "/swaggerv3/" in cli.path or "io_swagger_codegen_v3_swagger_codegen_cli" in cli.path:
+    provider = _provider(ctx, cli)
+    if ctx.attr.openapi_major_version < 0 or (ctx.attr.openapi_major_version and provider != "openapi"):
+        fail("Expected a positive major version for OpenAPI Generator only", attr = "openapi_major_version")
+    if provider == "swaggerv3":
         args.add_all(["io.swagger.codegen.v3.cli.SwaggerCodegen", "generate", "-l"])
-    elif cli.basename.startswith("swagger-codegen-cli-"):
+    elif provider == "swagger":
         args.add_all(["io.swagger.codegen.SwaggerCodegen", "generate", "-l"])
     else:
         args.add_all(["org.openapitools.codegen.OpenAPIGenerator", "generate", "--log-to-stderr", "-g"])
-        if int(cli.basename.removeprefix("openapi-generator-cli-").split(".")[0]) >= 5:
-            properties = "--global-property"
+        if ctx.attr.system_properties:
+            major = ctx.attr.openapi_major_version
+            if not major:
+                version = cli.basename.removeprefix("openapi-generator-cli-").split(".")[0]
+                if not version.isdigit():
+                    fail("Cannot infer the OpenAPI Generator version from %r; set openapi_major_version" % cli.basename, attr = "codegen_cli")
+                major = int(version)
+            if major >= 5:
+                properties = "--global-property"
     args.add(ctx.attr.language)
     args.add("-i", ctx.file.spec)
     args.add("-o", tree.path)
@@ -60,11 +88,10 @@ def _impl(ctx):
         if value:
             args.add(flag, value)
     templates = ctx.files.template_dir
-    if templates:
-        root = templates[0].path if templates[0].is_directory else templates[0].dirname
-        if any([not f.path.startswith(root + "/") for f in templates[1:]]):
-            fail("template_dir must contain files in one template directory")
-        args.add("--template-dir", root)
+    if ctx.attr.template_dir:
+        if not templates:
+            fail("Template target contains no files", attr = "template_dir")
+        args.add("--template-dir", _template_root(templates))
     ctx.actions.run(
         mnemonic = "OpenApiGenerate",
         executable = runtime.java_executable_exec_path,
@@ -108,6 +135,8 @@ openapi_gen = rule(
         "type_mappings": attr.string_dict(),
         "import_mappings": attr.string(),
         "_archive": attr.label(default = Label("//openapi:archive_tool"), cfg = "exec", allow_single_file = True),
+        "codegen_cli_provider": attr.string(values = ["", "openapi", "swagger", "swaggerv3"]),
+        "openapi_major_version": attr.int(),
         "codegen_cli": attr.label(
             cfg = "exec",
             default = Label("@io_bazel_rules_openapi_cli//file"),

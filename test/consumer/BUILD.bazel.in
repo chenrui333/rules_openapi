@@ -1,12 +1,17 @@
 load("@rules_openapi//openapi:openapi.bzl", "openapi_gen")
 
+filegroup(
+    name = "templates",
+    srcs = ["templates/partials/fields.mustache", "templates/model.mustache"],
+)
+
 openapi_gen(
     name = "client",
     java_runtime = "@rules_java//toolchains:current_java_runtime",
     spec = "api.json",
     spec_refs = ["widget.yaml"],
     codegen_cli = "@consumer_generator//file",
-    template_dir = "templates/model.mustache",
+    template_dir = ":templates",
     model_package = "demo.model",
     api_package = "demo.api",
     language = "java",

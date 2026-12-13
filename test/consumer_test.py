@@ -52,6 +52,27 @@ class ConsumerTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout)
         return (self.work / 'actions.json').read_text()
 
+    def test_cli_pins(self):
+        module = self.work / 'MODULE.bazel'
+        original = module.read_text()
+        tag = original[original.index('cli.cli('):original.index('use_repo(')]
+        for extra, expected in [
+            (tag, None),
+            (tag.replace('5.0.0', '5.0.1'), 'Conflicting CLI pins'),
+            (tag.replace('consumer_generator', 'invalid').replace('5.0.0', 'bad/version'), 'expected a Maven version'),
+        ]:
+            with self.subTest(expected=expected):
+                module.write_text(original + extra)
+                result = subprocess.run(self.bazel + [
+                    'build', '--override_module=rules_openapi=' + str(ROOT),
+                    '@consumer_generator//file',
+                ], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                if expected:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(expected, result.stdout)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_client(self):
         actions = self.build()
         self.assertEqual(actions.count('OpenApiGenerate'), 2)
