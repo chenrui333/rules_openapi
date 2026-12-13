@@ -27,6 +27,28 @@ class ArchiveTest(unittest.TestCase):
             subprocess.run(['java', '-Duser.timezone=Asia/Tokyo', *command[1:]], check=True)
             self.assertEqual(original, jar.read_bytes())
 
+            unicode_file = root / '資料.txt'
+            unicode_file.write_text('café', encoding='utf-8')
+            subprocess.run(command, check=True)
+            with ZipFile(jar) as archive:
+                self.assertEqual(archive.read('資料.txt').decode(), 'café')
+            original = jar.read_bytes()
+
+            # Case-sensitive hosts can produce archives that overwrite files
+            # on other filesystems. Do not replace the last good archive.
+            for alias in ['a.txt.', 'a.txt ', 'A.TXT']:
+                with self.subTest(alias=alias):
+                    path = root / alias
+                    if path.exists():
+                        self.assertTrue(path.samefile(root / 'a.txt'))
+                        continue
+                    path.write_text('different')
+                    result = subprocess.run(command, stderr=subprocess.PIPE, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('Conflicting archive paths', result.stderr)
+                    self.assertEqual(original, jar.read_bytes())
+                    path.unlink()
+
             for name in ['folder\\name', 'C:relative', 'link']:
                 with self.subTest(name=name):
                     path = root / name

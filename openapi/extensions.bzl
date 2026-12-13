@@ -13,7 +13,7 @@ def cli_repository(name, provider, version, sha256):
         fail("Unknown CLI provider %r; expected one of %s" % (provider, _ARTIFACTS.keys()))
     if len(sha256) != 64 or not all([c in "0123456789abcdef" for c in sha256.lower().elems()]):
         fail("%s: expected a 64-digit hexadecimal SHA-256" % name)
-    if not version or version in [".", ".."] or any([c in version for c in ["/", "\\", "?", "#"]]):
+    if not version or version in [".", ".."] or not all([c.isalnum() or c in "._+-" for c in version.elems()]):
         fail("%s: expected a Maven version, got %r" % (name, version))
     artifact = _ARTIFACTS[provider]
     jar = "%s-%s.jar" % (artifact.split("/")[-1], version)

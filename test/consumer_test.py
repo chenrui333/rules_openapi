@@ -65,6 +65,7 @@ class ConsumerTest(unittest.TestCase):
             (tag, None),
             (tag.replace('5.0.0', '5.0.1'), 'Conflicting CLI pins'),
             (invalid.replace('5.0.0', 'bad/version'), 'expected a Maven version'),
+            (invalid.replace('5.0.0', 'bad version'), 'expected a Maven version'),
             (invalid.replace('sha256 = "', 'sha256 = "x'), 'expected a 64-digit hexadecimal SHA-256'),
         ]:
             with self.subTest(expected=expected):
@@ -99,6 +100,28 @@ class ConsumerTest(unittest.TestCase):
                 with ZipFile(self.work / f'bazel-bin/java{jdk}_codegen.srcjar') as sources:
                     self.assertEqual(sources.read('.openapi-generator/VERSION').strip(), version)
                     self.assertIn(b'class Pet ', sources.read('src/main/java/org/openapitools/client/model/Pet.java'))
+
+    def test_invalid_inputs(self):
+        (self.work / 'malformed.json').write_text('not JSON')
+        (self.work / 'unresolved.json').write_text(
+            (self.work / 'api.json').read_text().replace('./widget.yaml', './missing.yaml'))
+        with (self.work / 'BUILD.bazel').open('a') as build:
+            build.write('''
+filegroup(name = "mixed", srcs = ["widget.yaml", "@consumer_generator//file"])
+openapi_gen(name = "bad_plugin", spec = "petstore.yaml", language = "java", deps = [":mixed"])
+[openapi_gen(name = name, spec = name + ".json", language = "java",
+             codegen_cli = "@consumer_generator//file") for name in ["malformed", "unresolved"]]
+''')
+        for target, message in [('bad_plugin', 'expected a JAR'),
+                                ('malformed', 'missing OpenAPI input'),
+                                ('unresolved', 'missing.yaml')]:
+            with self.subTest(target=target):
+                result = subprocess.run(self.bazel + [
+                    'build', '--override_module=rules_openapi=' + str(ROOT), '//:' + target,
+                ], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stdout)
+                self.assertFalse((self.work / f'bazel-bin/{target}_codegen.srcjar').exists())
 
     def test_client(self):
         actions = self.build()

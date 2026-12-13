@@ -33,6 +33,16 @@ def _template_root(files):
         fail("Expected one directory or template files under a common top-level template", attr = "template_dir")
     return root or "."
 
+def _runtime_jars(dep):
+    if JavaInfo in dep:
+        return dep[JavaInfo].transitive_runtime_jars
+
+    # allow_files only requires one matching output from a filegroup.
+    for file in dep.files.to_list():
+        if file.is_directory or file.extension != "jar":
+            fail("%s: expected a JAR, got %s" % (dep.label, file.short_path), attr = "deps")
+    return dep.files
+
 def _impl(ctx):
     # Preserve --java_runtime_version unless the caller selects an execution JDK.
     if ctx.attr.java_runtime:
@@ -45,10 +55,7 @@ def _impl(ctx):
         fail("openapi_gen requires Java 11 or newer, got %s" % runtime.version, attr = "java_runtime")
     cli = ctx.file.codegen_cli
     tree = ctx.actions.declare_directory(ctx.label.name)
-    jars = depset(direct = [cli], transitive = [
-        dep[JavaInfo].transitive_runtime_jars if JavaInfo in dep else dep.files
-        for dep in ctx.attr.deps
-    ], order = "preorder")
+    jars = depset(direct = [cli], transitive = [_runtime_jars(dep) for dep in ctx.attr.deps], order = "preorder")
     args = ctx.actions.args()
     args.add_all(["-Duser.timezone=UTC", "-Dfile.encoding=UTF-8", "-Duser.language=en"])
     # The old Handlebars renderer reflects on java.util.Collections$EmptyMap.
