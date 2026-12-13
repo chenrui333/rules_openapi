@@ -17,3 +17,4 @@ shasum -a 256 bazel-bin/test/*.srcjar > "$tmp/archives"
 bazel clean
 bazel build --disk_cache= --noremote_accept_cached //test/...
 shasum -a 256 -c "$tmp/archives"
+python3 test/consumer_test.py

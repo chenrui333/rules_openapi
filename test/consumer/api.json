@@ -1,0 +1,15 @@
+{
+  "openapi": "3.0.1",
+  "info": {"title": "Widgets", "version": "1.0"},
+  "paths": {
+    "/widget": {
+      "get": {
+        "operationId": "getWidget",
+        "responses": {"200": {"description": "OK", "content": {
+          "application/json": {"schema": {"$ref": "#/components/schemas/Widget"}}
+        }}}
+      }
+    }
+  },
+  "components": {"schemas": {"Widget": {"$ref": "./widget.yaml"}}}
+}

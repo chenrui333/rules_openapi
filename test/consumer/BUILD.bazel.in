@@ -1,0 +1,19 @@
+load("@rules_openapi//openapi:openapi.bzl", "openapi_gen")
+
+openapi_gen(
+    name = "client",
+    spec = "api.json",
+    spec_refs = ["widget.yaml"],
+    codegen_cli = "@consumer_generator//file",
+    template_dir = "templates/model.mustache",
+    model_package = "demo.model",
+    api_package = "demo.api",
+    language = "java",
+    additional_properties = {"marker": "safe $HOME value"},
+)
+
+openapi_gen(
+    name = "unrelated",
+    spec = "petstore.yaml",
+    language = "go",
+)

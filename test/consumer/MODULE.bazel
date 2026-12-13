@@ -1,0 +1,12 @@
+module(name = "consumer")
+
+bazel_dep(name = "rules_openapi")
+
+cli = use_extension("@rules_openapi//openapi:extensions.bzl", "generators")
+cli.cli(
+    name = "consumer_generator",
+    provider = "openapi",
+    version = "5.0.0",
+    sha256 = "839fade01e54ce1eecf012b8c33adb1413cff0cf2e76e23bc8d7673f09626f8e",
+)
+use_repo(cli, "consumer_generator")

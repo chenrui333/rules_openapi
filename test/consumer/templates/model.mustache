@@ -1,0 +1,8 @@
+package {{package}};
+{{#models}}{{#model}}
+public class {{classname}} {
+    public static final String MARKER = "{{marker}}";
+    {{#vars}}public String {{name}};
+    {{/vars}}
+}
+{{/model}}{{/models}}
