@@ -1,6 +1,6 @@
 # OpenAPI rules for Bazel <!-- omit in toc -->
 
-[![Workflow Status](https://github.com/meetup/rules_openapi/workflows/Main/badge.svg)](https://github.com/meetup/rules_openapi/actions)
+[![Main](https://github.com/chenrui333/rules_openapi/actions/workflows/main.yml/badge.svg)](https://github.com/chenrui333/rules_openapi/actions/workflows/main.yml)
 
 > [Bazel](https://bazel.build/) rules for generating sources and libraries from [openapi](https://www.openapis.org/) schemas.
 
@@ -15,58 +15,74 @@
 
 ## Getting started
 
-To use the OpenAPI rules, add the following to your projects `WORKSPACE` file
+Use Bazelisk and a full JDK (17 or 21). For a local checkout next to your
+project, add this to `MODULE.bazel`:
 
 ```python
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+bazel_dep(name = "rules_openapi")
+local_path_override(module_name = "rules_openapi", path = "../rules_openapi")
+```
 
-RULES_OPEN_API_COMMIT = "f0f42afb855139ad5346659d089c32fb756d068e" # see compatibility matrix
-RULES_OPEN_API_SHA256 = "9570186948f1f65c61d2c6c6006840ea70888b270f028bbd0eb736caae1cd9df" # see compatibility matrix
+In `BUILD.bazel`:
 
-http_archive(
-    name = "io_bazel_rules_openapi",
-    strip_prefix = "rules_openapi-%s" % RULES_OPEN_API_COMMIT,
-    url = "https://github.com/meetup/rules_openapi/archive/%s.tar.gz" % RULES_OPEN_API_COMMIT,
-    sha256 = RULES_OPEN_API_SHA256
+```python
+load("@rules_openapi//openapi:openapi.bzl", "openapi_gen")
+
+openapi_gen(
+    name = "client",
+    language = "java",
+    spec = "petstore.yaml",
 )
-
-load("@io_bazel_rules_openapi//openapi:openapi.bzl", "openapi_repositories")
-openapi_repositories()
 ```
 
-Then in your `BUILD` file, just add the following so the rules will be available:
-
-```python
-load("@io_bazel_rules_openapi//openapi:openapi.bzl", "openapi_gen")
-```
+`bazel build //:client` produces `bazel-bin/client_codegen.srcjar`.
+Use `--output_groups=sources` to request the unpacked tree instead.
 
 ## OpenAPI generator
 
-By default the code will be generated using [Swagger's codegen](https://github.com/swagger-api/swagger-codegen#swagger-code-generator) it is however possible to switch
-to [OpenAPI's generator](https://github.com/OpenAPITools/openapi-generator). This can be done by passing some parameters to the `openapi_repositories` function:
+The default is Swagger Codegen 2.4.16 for Swagger 2.0 specs. For OpenAPI 3.0,
+register a separate CLI in `MODULE.bazel`:
 
-WORKSPACE:
 ```python
-load("@io_bazel_rules_openapi//openapi:openapi.bzl", "openapi_repositories")
-openapi_repositories(
-    codegen_cli_version = "5.0.0",
-    codegen_cli_sha256 = "839fade01e54ce1eecf012b8c33adb1413cff0cf2e76e23bc8d7673f09626f8e",
-    codegen_cli_provider = "openapi"
+cli = use_extension("@rules_openapi//openapi:extensions.bzl", "generators")
+cli.cli(
+    name = "my_openapi",
+    provider = "openapi",
+    version = "5.0.0",
+    sha256 = "839fade01e54ce1eecf012b8c33adb1413cff0cf2e76e23bc8d7673f09626f8e",
 )
+use_repo(cli, "my_openapi")
 ```
 
-For most languages, changing the generator should be seamless. You might however need to change the `language` field in you rule to match one available on the selected generator.
+Set `codegen_cli = "@my_openapi//file"` on `openapi_gen`. Give each CLI a
+unique repository name. The extension downloads SHA-256-checked standalone
+JARs from Maven Central. See the [consumer fixture](test/consumer) for a
+split specification and custom Java model template.
+
+| Provider | Versions exercised | Clients |
+| --- | --- | --- |
+| `swagger` | 2.4.16 | Java, Go |
+| `swagger` | 3.0.0-rc1 | Java only; Go rejection tested |
+| `swaggerv3` | 3.0.43 | Java, Go |
+| `openapi` | 3.3.4, 4.3.1, 5.0.0 | Java, Go; Scala STTP on 4 and 5 |
+
+The Bzlmod matrix covers Bazel 7.7.3, 8.9.0 and the pinned Bazel 9 version.
+Run `make test` on Linux or macOS with Python 3, `unzip`, `shasum` and a
+JDK on PATH. It performs a clean rebuild; use `bazel build //test/...` for
+a fast incremental build. Windows coverage is a generation smoke build.
 
 ## openapi_gen
 
 ```python
-openapi_gen(name, spec, api_package, model_package, invoker_package)
+openapi_gen(name, spec, language, **options)
 ```
 
 This generates a `.srcjar` archive containing generated source files from a given openapi specification.
 
-These rules rely on [swagger-codegen](https://github.com/swagger-api/swagger-codegen#swagger-code-generator) which defines many [configuration options](https://github.com/swagger-api/swagger-codegen#to-generate-a-sample-client-library). Not all configuration options
-are implemented in these rules yet but contributions are welcome. You can also request features [here](https://github.com/meetup/rules_openapi/issues/new?title=I%20would%20like%20to%20see...)
+Declare local references in `spec_refs` and use relative `$ref` paths.
+Remote references can require network access during generation. `template_dir`
+accepts a generated directory or a filegroup of templates in a single
+directory. `import_mappings` takes the CLI's comma-separated string.
 
 <table class="table table-condensed table-bordered table-params">
   <colgroup>
@@ -91,7 +107,7 @@ are implemented in these rules yet but contributions are welcome. You can also r
       <td>
         <code>String, required</code>
         <p>
-          Path to <code>.yaml</code> or <code>.json</code> file containing openapi specification
+          Label of a <code>.yaml</code>, <code>.yml</code> or <code>.json</code> specification
         </p>
       </td>
     </tr>
@@ -115,7 +131,7 @@ are implemented in these rules yet but contributions are welcome. You can also r
       </td>
     </tr>
     <tr>
-      <td><code>module_package</code></td>
+      <td><code>model_package</code></td>
       <td>
         <code>String, optional</code>
         <p>package for models.</p>
@@ -176,28 +192,5 @@ are implemented in these rules yet but contributions are welcome. You can also r
   </tbody>
 </table>
 
-An example of what a custom language may look like
-
-```python
-java_import(
-  name = "custom-scala-codegen",
-  jars = ["custom-scala-codegen.jar"]
-)
-
-openapi_gen(
-  name = "petstore-client-src",
-  language = "custom-scala",
-  spec = "petstore-spec.json",
-  api_package = "com.example.api",
-  model_package = "com.example.model",
-  invoker_package = "com.example",
-  deps = [
-    ":custom-scala-codegen"
-  ]
-)
-
-scala_library(
-  name = "petstore-client",
-  srcs = [":petstore-client-src"]
-)
-```
+For custom generators, `deps` accepts Java targets exposing `JavaInfo`
+or standalone JAR files. Include the generator's runtime dependencies.
