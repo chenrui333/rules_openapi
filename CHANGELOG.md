@@ -24,7 +24,10 @@
   [#85](https://github.com/chenrui333/rules_openapi/pull/85), [#93](https://github.com/chenrui333/rules_openapi/pull/93)
 
 - Cross-compiling with an explicit execution JDK no longer requires a matching
-  Java runtime for the target platform.
+  Java runtime for the target platform. NativeLink CI verifies remote execution
+  and cache-only replay on separate runners. [#96](https://github.com/chenrui333/rules_openapi/pull/96)
+- Packaging detects ambiguous portable paths. Generator dependency filegroups
+  must contain only JARs; invalid Maven versions fail during registration.
 
 ### Compatibility coverage
 
@@ -34,3 +37,6 @@
 - Added Go, Python and TypeScript checks for required and nullable fields in
   OpenAPI 3.1 models. OpenAPI Generator 7.28.0 still labels 3.1 support beta.
   [#94](https://github.com/chenrui333/rules_openapi/pull/94)
+- Generated Python and TypeScript models run JSON round trips. The Java
+  example tracks indirect schema changes and exercises two execution JDKs.
+  [#97](https://github.com/chenrui333/rules_openapi/pull/97)

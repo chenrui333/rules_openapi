@@ -84,10 +84,11 @@ jobs:
           fi
           [[ $(gh api "repos/$GITHUB_REPOSITORY/branches/master" --jq .commit.sha) == "$GITHUB_SHA" ]]
           gh api "repos/$GITHUB_REPOSITORY/environments/$OPERATION" |
-            jq -e 'any(.protection_rules[]; .type == "required_reviewers" and (.reviewers | length > 0))'
+            jq -e 'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length > 0))'
           if [[ $OPERATION == submit-bcr ]]; then
             # Only submit the public asset tested at this exact master commit.
-            [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha) == "$GITHUB_SHA" ]]
+            [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/v$VERSION" --jq .sha) == "$GITHUB_SHA" ]]
+            gh release view "v$VERSION" --json isDraft,isPrerelease | jq -e '(.isDraft == false) and (.isPrerelease == false)'
             gh release download "v$VERSION" -p "rules_openapi-$VERSION.tar.gz"
             echo "$DIGEST  rules_openapi-$VERSION.tar.gz" | sha256sum --check
           fi
