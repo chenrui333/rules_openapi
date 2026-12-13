@@ -1,0 +1,40 @@
+// NativeLink 1.9.5. Only the client listener is visible on the internal Docker network.
+{
+  stores: [
+    {name: "cas", filesystem: {
+      content_path: "/data/cache/cas", temp_path: "/data/tmp-cas",
+      eviction_policy: {max_bytes: 2000000000},
+    }},
+    {name: "ac", filesystem: {
+      content_path: "/data/cache/ac", temp_path: "/data/tmp-ac",
+      eviction_policy: {max_bytes: 100000000},
+    }},
+    {name: "worker", fast_slow: {
+      fast: {filesystem: {
+        content_path: "/data/fast", temp_path: "/data/tmp-fast",
+        eviction_policy: {max_bytes: 2000000000},
+      }},
+      slow: {ref_store: {name: "cas"}},
+    }},
+  ],
+  schedulers: [{name: "scheduler", simple: {
+    supported_platform_properties: {cpu_count: "minimum"},
+  }}],
+  workers: [{local: {
+    worker_api_endpoint: {uri: "grpc://127.0.0.1:50061"},
+    cas_fast_slow_store: "worker",
+    upload_action_result: {ac_store: "ac"},
+    work_directory: "/data/work",
+    platform_properties: {cpu_count: {values: ["2"]}},
+  }}],
+  servers: [
+    {name: "client", listener: {http: {socket_address: "0.0.0.0:50051"}}, services: {
+      cas: [{cas_store: "cas"}], ac: [{ac_store: "ac"}],
+      bytestream: [{cas_store: "cas"}],
+      execution: [{cas_store: "cas", scheduler: "scheduler"}],
+      capabilities: [{remote_execution: {scheduler: "scheduler"}}],
+    }},
+    {name: "worker_api", listener: {http: {socket_address: "127.0.0.1:50061"}},
+     services: {worker_api: {scheduler: "scheduler"}}},
+  ],
+}

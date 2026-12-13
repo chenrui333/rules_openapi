@@ -35,7 +35,12 @@ def _template_root(files):
 
 def _impl(ctx):
     # Preserve --java_runtime_version unless the caller selects an execution JDK.
-    runtime = ctx.attr.java_runtime[java_common.JavaRuntimeInfo] if ctx.attr.java_runtime else ctx.toolchains[_RUNTIME].java_runtime
+    if ctx.attr.java_runtime:
+        runtime = ctx.attr.java_runtime[java_common.JavaRuntimeInfo]
+    elif ctx.toolchains[_RUNTIME]:
+        runtime = ctx.toolchains[_RUNTIME].java_runtime
+    else:
+        fail("No target Java runtime; set java_runtime to an execution JDK such as @rules_java//toolchains:current_java_runtime", attr = "java_runtime")
     if runtime.version and runtime.version < 11:
         fail("openapi_gen requires Java 11 or newer, got %s" % runtime.version, attr = "java_runtime")
     cli = ctx.file.codegen_cli
@@ -115,7 +120,8 @@ def _impl(ctx):
 
 openapi_gen = rule(
     implementation = _impl,
-    toolchains = [_RUNTIME],
+    # An explicit execution JDK does not need a matching target JDK.
+    toolchains = [config_common.toolchain_type(_RUNTIME, mandatory = False)],
     attrs = {
         "java_runtime": attr.label(
             cfg = "exec",
