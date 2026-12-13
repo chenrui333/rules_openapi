@@ -3,9 +3,26 @@
   "extends": [
     "config:best-practices"
   ],
-  "automerge": true,
-  "automergeType": "pr",
-  "platformAutomerge": false,
+  "automerge": false,
+  "packageRules": [
+    {
+      "description": "Keep Bazel 7 consumers: rules_java 10 requires Bazel 8",
+      "matchManagers": ["bazel-module"],
+      "matchPackageNames": ["rules_java"],
+      "allowedVersions": "/^9\\./",
+      "groupName": "rules_java and consumer pins"
+    },
+    {
+      "description": "Require an explicit compatibility decision before a major upgrade",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Keep the Python client and its native wheel hashes in one review",
+      "matchFileNames": ["test/languages/requirements.txt"],
+      "groupName": "generated Python runtime"
+    }
+  ],
   "minimumReleaseAge": "2 days",
   "internalChecksFilter": "strict"
 }

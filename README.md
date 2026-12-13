@@ -13,6 +13,27 @@
 
 * [openapi_gen](#openapi_gen)
 
+## Compatibility policy
+
+| Component | Current support and upgrade policy |
+| --- | --- |
+| Bazel | Bzlmod: 7.7.3, 8.9.0 and the pinned 9.x. The oldest CI lane is the tested floor. WORKSPACE is migration-only on Bazel 7. |
+| Java | Use a full execution JDK 17 or 21. The archive tool targets Java 11 bytecode; individual generators and plugins can require newer JDKs. |
+| Generators | Existing pins below are compatibility fixtures, not a promise that upstream still maintains them. Prefer explicit, SHA-256-pinned OpenAPI Generator versions for new clients. |
+
+Keep the Bazel 7 consumer green on every dependency upgrade. `rules_java`
+10 requires Bazel 8, so Renovate groups updates within 9.x. Major updates
+require dashboard approval; merging is manual. Change generator versions and
+their checksums together, verifying the exact standalone artifact against
+the upstream distribution. Do not update behavior fixtures solely to make
+a failing upgrade green.
+
+Announce proposed removals in the changelog with a working replacement and
+retain the old path for at least one published release before removing it
+in an approved major release. Candidates are `native.bind`, the WORKSPACE
+helper, pre-5 OpenAPI `-D` handling and the Swagger RC-specific JDK workaround.
+None is removed on this line.
+
 ## Getting started
 
 Use Bazelisk and a full JDK (17 or 21). For a local checkout next to your
@@ -109,10 +130,17 @@ Generator 7.28.0 labels
 
 ### Migrating from Swagger
 
-Select a pinned OpenAPI CLI per target before changing downstream imports.
-The Petstore Java defaults change from `io.swagger.client` to
-`org.openapitools.client`; compare packages, library dependencies, generated
-models and templates. Keep the old target until consumers compile and pass
+For [#27](https://github.com/chenrui333/rules_openapi/issues/27), a future
+major release could default to OpenAPI Generator. Do not assume a drop-in
+replacement: the default Java Petstore outputs have no common Java paths
+between Swagger 2.4.16 and OpenAPI Generator 5. Pin the current CLI to
+preserve the old behavior, then compare a second `openapi_gen` target using
+the new CLI. Set `model_package`, `api_package`, and `invoker_package`
+explicitly where needed, update dependencies and templates, then switch the
+consumer label. Reverting that label is the rollback.
+
+The Java package default changes from `io.swagger.client` to
+`org.openapitools.client`. Keep the old target until consumers compile and pass
 their tests. The default remains Swagger 2.4.16. `language = "go"` selects
 a JVM-based generator, not the native go-swagger tool.
 
