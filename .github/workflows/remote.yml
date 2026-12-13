@@ -1,0 +1,42 @@
+name: Remote execution
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &paths
+      - '.github/workflows/remote.yml'
+      - 'test/remote/**'
+      - 'openapi/**'
+  push:
+    branches: [master]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  execute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash test/remote/linux.sh execute "$RUNNER_TEMP/reapi"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/reapi/cache
+          key: reapi-${{ github.run_id }}-${{ github.run_attempt }}
+  replay:
+    needs: execute
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/reapi/cache
+          key: reapi-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - run: bash test/remote/linux.sh cache "$RUNNER_TEMP/reapi"

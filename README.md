@@ -243,6 +243,24 @@ filename. Version 5 and later use `--global-property` instead of `-D`.
   </tbody>
 </table>
 
+### Remote execution
+
+[Remote execution CI](.github/workflows/remote.yml) runs a disposable NativeLink
+worker on an internal Docker network, without a checkout mount. It builds the
+Java consumer for a Windows target on Linux with an execution-platform JDK 17.
+The first runner disables cache reads and local fallback. A different runner
+restores only the action cache and content store, disables execution on the
+server, and requires cache hits. Both compare the generated tree to the archive,
+compile a model and execute it. This checks equivalent Linux x86-64 executors,
+not cache sharing between different JDKs, OSes or architectures.
+
+To test a **trusted, isolated** REAPI endpoint, run
+`bash test/remote/check.sh execute grpc://127.0.0.1:50051`, then repeat with
+`cache` instead of `execute`. Use only a private endpoint: the client uploads
+the CLI, JDK, templates and schemas. The example cluster has no authentication
+and must not be exposed publicly. CI blocks worker egress; remote `$ref` URLs
+are not declared Bazel inputs. Vendor schema files and list them in `spec_refs`.
+
 ### Selecting a JDK
 
 By default `openapi_gen` uses the configured Java runtime
