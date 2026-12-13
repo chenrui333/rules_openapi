@@ -2,6 +2,7 @@ load("@rules_openapi//openapi:openapi.bzl", "openapi_gen")
 
 openapi_gen(
     name = "client",
+    java_runtime = "@rules_java//toolchains:current_java_runtime",
     spec = "api.json",
     spec_refs = ["widget.yaml"],
     codegen_cli = "@consumer_generator//file",

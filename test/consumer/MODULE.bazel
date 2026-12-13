@@ -1,6 +1,7 @@
 module(name = "consumer")
 
 bazel_dep(name = "rules_openapi")
+bazel_dep(name = "rules_java", version = "9.1.0")
 
 cli = use_extension("@rules_openapi//openapi:extensions.bzl", "generators")
 cli.cli(
