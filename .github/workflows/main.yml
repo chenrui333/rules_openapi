@@ -49,7 +49,7 @@ jobs:
         bazelisk-cache: true
         repository-cache: true
         cache-save: ${{ github.event_name == 'push' }}
-        cache-version: ${{ matrix.bazel || 'pinned' }}
+        cache-version: ${{ matrix.bazel || 'pinned' }}-${{ hashFiles('openapi/extensions.bzl') }}
     - name: Generate, rebuild and consume
       if: matrix.suite == 'full'
       run: make test
