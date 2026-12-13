@@ -36,21 +36,22 @@ class ConsumerTest(unittest.TestCase):
         shutil.copy(ROOT / '.bazelversion', self.work)
         (self.work / 'BUILD.bazel.in').rename(self.work / 'BUILD.bazel')
         self.bazel = ['bazel', '--output_base=' + temp.name + '/output']
-        self.addCleanup(subprocess.run, self.bazel + ['shutdown'], cwd=self.work, check=True)
+        # Bazel owns read-only tree artifacts and directory junctions on Windows.
+        self.addCleanup(subprocess.run, self.bazel + ['clean', '--expunge'], cwd=self.work, check=True)
 
     def build(self, *flags, invalid=False):
         result = subprocess.run(self.bazel + [
             'build', '--override_module=rules_openapi=' + str(ROOT),
             '--execution_log_json_file=actions.json', '--disk_cache=',
             '//:client', '//:unrelated', *flags,
-        ], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        ], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8')
         if invalid:
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('SpecValidationException', result.stdout)
             self.assertIn('info', result.stdout)
         else:
             self.assertEqual(result.returncode, 0, result.stdout)
-        return (self.work / 'actions.json').read_text()
+        return (self.work / 'actions.json').read_text(encoding='utf-8')
 
     def test_cli_pins(self):
         module = self.work / 'MODULE.bazel'
@@ -66,7 +67,7 @@ class ConsumerTest(unittest.TestCase):
                 result = subprocess.run(self.bazel + [
                     'build', '--override_module=rules_openapi=' + str(ROOT),
                     '@consumer_generator//file',
-                ], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                ], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding='utf-8')
                 if expected:
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(expected, result.stdout)

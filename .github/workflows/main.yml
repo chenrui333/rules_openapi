@@ -37,7 +37,7 @@ jobs:
             bazel: '8.9.0'
             suite: consumer
           - os: windows-2025
-            suite: smoke
+            suite: windows
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env:
@@ -46,6 +46,10 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
     - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
       with:
+        # Use the runner's JDK for build tools too; don't fetch a second JDK.
+        bazelrc: |
+          build --tool_java_runtime_version=local_jdk
+          build --sandbox_default_allow_network=false
         bazelisk-cache: true
         repository-cache: true
         cache-save: ${{ github.event_name == 'push' }}
@@ -56,6 +60,14 @@ jobs:
     - name: Check downstream compatibility
       if: matrix.suite == 'consumer'
       run: python3 test/consumer_test.py ConsumerTest
-    - name: Generate Windows clients
-      if: matrix.suite == 'smoke'
-      run: bazel --output_user_root=D:/b build //test:petstore_java //test:openapi_5_java
+    - name: Generate and consume Windows clients
+      if: matrix.suite == 'windows'
+      shell: pwsh
+      run: |
+        bazel --output_user_root=D:/b build //test:petstore_java //test:openapi_5_java
+        if ($LASTEXITCODE) { exit $LASTEXITCODE }
+        # Keep nested Bazel output and sandbox paths below MAX_PATH.
+        $env:TMP = 'D:/t'
+        $env:TEMP = $env:TMP
+        New-Item -ItemType Directory -Force $env:TMP | Out-Null
+        python test/consumer_test.py ConsumerTest
