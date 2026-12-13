@@ -3,6 +3,12 @@
   "extends": [
     "config:best-practices"
   ],
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    ".bcr/test/**"
+  ],
   "automerge": false,
   "packageRules": [
     {
