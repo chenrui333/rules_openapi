@@ -1,0 +1,77 @@
+name: Java client benchmarks
+
+on:
+  pull_request:
+    paths:
+      - 'test/benchmark/**'
+      - '.github/workflows/benchmark.yml'
+  workflow_dispatch:
+    inputs:
+      clients:
+        description: 'Client counts as a JSON array'
+        default: '[1, 24, 100, 250]'
+        type: string
+      baseline:
+        description: 'Git revision to compare on the same runner (blank for current only)'
+        default: 'aca638f'
+        type: string
+      jobs:
+        description: 'Concurrent Bazel jobs'
+        default: 4
+        type: number
+      repeat:
+        description: 'Samples per size and revision'
+        default: 1
+        type: number
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        clients: ${{ fromJSON(inputs.clients || '[1]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
+      with:
+        cache-save: false
+    - name: Check metric parsers
+      run: python3 test/benchmark/metrics_test.py
+    - name: Profile generation, reuse and invalidation
+      env:
+        CLIENTS: ${{ matrix.clients }}
+        BASELINE: ${{ github.event_name == 'pull_request' && 'aca638f' || inputs.baseline }}
+        JOBS: ${{ inputs.jobs || 4 }}
+        REPEAT: ${{ inputs.repeat || 1 }}
+      run: |
+        python3 test/benchmark/run.py --clients "$CLIENTS" --jobs "$JOBS" \
+          --repeat "$REPEAT" --baseline "$BASELINE" --output "$RUNNER_TEMP/results"
+    - name: Compare measured stages
+      run: |
+        {
+          echo '| Revision | Case | Stage | Wall ms | Package work ms | Analysis ms | Execution ms | Generator median ms | Sampled RSS KiB | Srcjar bytes |'
+          echo '|---|---|---|---:|---:|---:|---:|---:|---:|---:|'
+          jq -r '[input_filename | split("/")[-2]] + [.case, .stage, .wall_ms,
+            .package_creation_ms, .analysis_ms, .execution_ms,
+            (.OpenApiGenerate_ms.median // "—"), .sampled_peak_rss_kib, .srcjar_bytes]
+            | "| " + join(" | ") + " |"' "$RUNNER_TEMP"/results/*/summary.jsonl
+        } >> "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      if: github.event_name == 'workflow_dispatch' && !cancelled()
+      with:
+        name: profiles-${{ matrix.clients }}
+        path: ${{ runner.temp }}/results
+        retention-days: 7
+        compression-level: 0
