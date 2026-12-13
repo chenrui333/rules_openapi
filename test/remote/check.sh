@@ -32,9 +32,11 @@ jq -es --arg mode "$mode" '
                   else .cacheHit and (.runner | startswith("remote")) end)
 ' spawns.json
 jq -r '[.mnemonic,.runner,.digest.hash,.commandArgs[0]] | @tsv' spawns.json
-model=src/main/java/demo/model/Widget.java
-unzip -p bazel-bin/client_codegen.srcjar "$model" > Widget.java
-cmp Widget.java "bazel-bin/client/$model"
-javac -d . Main.java Widget.java
-test "$(java Main)" = "safe \$HOME value:123"
+for model in Widget Owner; do
+  path="src/main/java/demo/model/$model.java"
+  unzip -p bazel-bin/client_codegen.srcjar "$path" > "$model.java"
+  cmp "$model.java" "bazel-bin/client/$path"
+done
+javac -d . Main.java Widget.java Owner.java
+test "$(java Main)" = "safe \$HOME value:123:42"
 shasum -a 256 bazel-bin/client_codegen.srcjar

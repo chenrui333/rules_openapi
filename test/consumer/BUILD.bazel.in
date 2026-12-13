@@ -9,7 +9,7 @@ openapi_gen(
     name = "client",
     java_runtime = "@rules_java//toolchains:current_java_runtime",
     spec = "api.json",
-    spec_refs = ["widget.yaml"],
+    spec_refs = ["widget.yaml", "schemas/Owner.yaml"],
     codegen_cli = "@consumer_generator//file",
     template_dir = ":templates",
     model_package = "demo.model",
@@ -23,3 +23,16 @@ openapi_gen(
     spec = "petstore.yaml",
     language = "go",
 )
+
+# Only the opt-in Linux test should fetch these JDKs.
+[openapi_gen(
+    name = "java" + jdk,
+    spec = "petstore.yaml",
+    language = "java",
+    codegen_cli = cli,
+    java_runtime = "@rules_java//toolchains:remotejdk_" + jdk,
+    tags = ["manual"],
+) for jdk, cli in [
+    ("17", "@consumer_generator//file"),
+    ("21", "@modern_generator//file"),
+]]

@@ -5,6 +5,7 @@ on:
     paths: &paths
       - '.github/workflows/remote.yml'
       - 'test/remote/**'
+      - 'test/consumer/**'
       - 'openapi/**'
   push:
     branches: [master]

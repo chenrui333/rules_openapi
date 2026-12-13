@@ -10,4 +10,10 @@ cli.cli(
     version = "5.0.0",
     sha256 = "839fade01e54ce1eecf012b8c33adb1413cff0cf2e76e23bc8d7673f09626f8e",
 )
-use_repo(cli, "consumer_generator")
+cli.cli(
+    name = "modern_generator",
+    provider = "openapi",
+    version = "7.28.0",
+    sha256 = "5790e99b92fb0d3c423aebe524222fbb7b835e7088bafcc4f241f93f73845b00",
+)
+use_repo(cli, "consumer_generator", "modern_generator")

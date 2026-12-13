@@ -60,9 +60,11 @@ jobs:
       run: make test
     - name: Consume OpenAPI 3.1 clients
       if: matrix.languages
-      run: bash test/languages/check.sh
+      run: bash test/languages/check.sh --python-runtime
     - name: Check downstream compatibility
       if: matrix.suite == 'consumer'
+      env:
+        OPENAPI_TEST_JDKS: ${{ matrix.languages && '1' || '0' }}
       run: python3 test/consumer_test.py ConsumerTest
     - name: Check Bazel 7 WORKSPACE migration
       if: startsWith(matrix.bazel, '7.')

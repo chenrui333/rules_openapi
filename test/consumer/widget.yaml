@@ -1,4 +1,7 @@
 type: object
+required: [serial, owner]
 properties:
   serial:
     type: string
+  owner:
+    $ref: ./schemas/Owner.yaml
