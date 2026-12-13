@@ -55,7 +55,9 @@ use_repo(cli, "my_openapi")
 ```
 
 Set `codegen_cli = "@my_openapi//file"` on `openapi_gen`. Give each CLI a
-unique repository name. The extension downloads SHA-256-checked standalone
+unique repository name across the module graph. Identical declarations share
+a download; conflicting pins fail rather than selecting a version silently.
+The extension downloads SHA-256-checked standalone
 JARs from Maven Central. See the [consumer fixture](test/consumer) for a
 split specification and custom Java model template.
 
@@ -81,8 +83,14 @@ This generates a `.srcjar` archive containing generated source files from a give
 
 Declare local references in `spec_refs` and use relative `$ref` paths.
 Remote references can require network access during generation. `template_dir`
-accepts a generated directory or a filegroup of templates in a single
-directory. `import_mappings` takes the CLI's comma-separated string.
+accepts a generated directory or a filegroup with at least one top-level
+template and optional nested partials. `import_mappings` takes the CLI's
+comma-separated string.
+
+For a renamed standalone JAR, set `codegen_cli_provider` to `swagger`,
+`swaggerv3` or `openapi`. With OpenAPI Generator, also supply
+`openapi_major_version` when using `system_properties` without a versioned
+filename. Version 5 and later use `--global-property` instead of `-D`.
 
 <table class="table table-condensed table-bordered table-params">
   <colgroup>
