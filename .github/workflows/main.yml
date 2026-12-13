@@ -9,8 +9,17 @@ on:
   pull_request:
     branches:
       - 'master'
+    # Dedicated workflow checks cover these files. Still run the full matrix
+    # for mixed changes and for every non-documentation push to master.
     paths-ignore:
       - '*.md'
+      - '.github/workflows/remote.yml'
+      - 'test/remote/**'
+      - '.github/workflows/benchmark.yml'
+      - 'test/benchmark/**'
+      - '.github/workflows/release.yml'
+      - 'tools/release.py'
+      - '.bcr/**'
   workflow_dispatch:
 
 permissions:
