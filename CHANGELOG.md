@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
+
+First release of `rules_openapi`. The default generator remains Swagger
+Codegen 2.4.16. Bazel 7.7.3, 8.9.0 and 9.3.3 are tested with Bzlmod;
+use a full JDK 17 or 21. See the [installation and migration guide](https://github.com/chenrui333/rules_openapi/blob/v0.1.0/README.md).
 
 ### Using the rules
 
@@ -22,7 +26,6 @@
 - Generation no longer needs shell packaging tools. Source archives use stable
   timestamps and portable entry ordering, and reject unsafe links and names.
   [#85](https://github.com/chenrui333/rules_openapi/pull/85), [#93](https://github.com/chenrui333/rules_openapi/pull/93)
-
 - Cross-compiling with an explicit execution JDK no longer requires a matching
   Java runtime for the target platform. NativeLink CI verifies remote execution
   and cache-only replay on separate runners. [#96](https://github.com/chenrui333/rules_openapi/pull/96)

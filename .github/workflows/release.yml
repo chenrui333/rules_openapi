@@ -7,6 +7,8 @@ on:
       - '.bcr/**'
       - '.github/workflows/release.yml'
       - 'tools/release.py'
+      - 'tools/publish.sh'
+      - 'CHANGELOG.md'
       - 'openapi/**'
       - 'MODULE.bazel'
       - '.bazelversion'
@@ -35,7 +37,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  VERSION: ${{ inputs.version || '0.0.1' }}
+  VERSION: ${{ inputs.version || '0.1.0' }}
 
 jobs:
   check:
@@ -43,20 +45,62 @@ jobs:
     permissions:
       contents: read
       actions: read
+      attestations: read
     timeout-minutes: 15
     outputs:
       digest: ${{ steps.test.outputs.digest }}
+      source: ${{ steps.source.outputs.sha }}
     steps:
+      - name: Resolve the exact source commit
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha=$GITHUB_SHA
+          if [[ $OPERATION == release || $OPERATION == submit-bcr ]]; then
+            [[ $GITHUB_REPOSITORY == chenrui333/rules_openapi && $GITHUB_REF == refs/heads/master ]]
+            [[ $CONFIRM == "$OPERATION v$VERSION" ]]
+          fi
+          if [[ $OPERATION == submit-bcr ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$VERSION" |
+              jq -e '.immutable == true and .draft == false and .prerelease == false'
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/v$VERSION" --jq .sha)
+            [[ $sha =~ ^[0-9a-f]{40}$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" |
+              jq -e '.status == "ahead" or .status == "identical"'
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ steps.source.outputs.sha }}
           persist-credentials: false
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab # 0.19.2
-      - name: Build twice and install via a disposable registry
+      - name: Verify the immutable release and its build provenance
+        if: inputs.operation == 'submit-bcr'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ steps.source.outputs.sha }}
+        run: |
+          archive="rules_openapi-$VERSION.tar.gz"
+          gh release download "v$VERSION" -p "$archive" -p "$archive.sha256" --dir "$RUNNER_TEMP/release"
+          gh release verify-asset "v$VERSION" "$RUNNER_TEMP/release/$archive"
+          gh attestation verify "$RUNNER_TEMP/release/$archive" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-digest "$SOURCE" --deny-self-hosted-runners
+      - name: Install the published archive or a reproducible candidate
         id: test
         shell: bash
         run: |
-          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          python3 tools/release.py "$VERSION" | tee "$RUNNER_TEMP/test.log"
+          args=()
+          if [[ ${{ inputs.operation == 'submit-bcr' }} == true ]]; then
+            args=(--verify-archive "$RUNNER_TEMP/release/rules_openapi-$VERSION.tar.gz")
+          fi
+          python3 tools/release.py "$VERSION" "${args[@]}" | tee "$RUNNER_TEMP/test.log"
           digest=$(tail -n1 "$RUNNER_TEMP/test.log")
           [[ $digest =~ ^[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
@@ -65,13 +109,13 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.operation != 'dry-run'
         env:
           OPERATION: ${{ inputs.operation }}
-          CONFIRM: ${{ inputs.confirm }}
           GH_TOKEN: ${{ github.token }}
-          DIGEST: ${{ steps.test.outputs.digest }}
+        shell: bash
         run: |
-          [[ $GITHUB_REPOSITORY == chenrui333/rules_openapi && $GITHUB_REF == refs/heads/master ]]
-          [[ $OPERATION == release || $OPERATION == submit-bcr ]]
-          [[ $CONFIRM == "$OPERATION v$VERSION" ]]
+          if [[ $OPERATION == release ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/main.yml/runs?branch=master&event=push&head_sha=$GITHUB_SHA" |
+              jq -e --arg sha "$GITHUB_SHA" '.workflow_runs[0] | .head_sha == $sha and .conclusion == "success"'
+          fi
           # Never take over another project's registry entry or replace a version.
           status=$(curl -sS -o "$RUNNER_TEMP/metadata.json" -w '%{http_code}' \
             https://raw.githubusercontent.com/bazelbuild/bazel-central-registry/main/modules/rules_openapi/metadata.json)
@@ -82,16 +126,8 @@ jobs:
               (.versions | type == "array" and index($version) == null)
             ' "$RUNNER_TEMP/metadata.json"
           fi
-          [[ $(gh api "repos/$GITHUB_REPOSITORY/branches/master" --jq .commit.sha) == "$GITHUB_SHA" ]]
           gh api "repos/$GITHUB_REPOSITORY/environments/$OPERATION" |
             jq -e 'any(.protection_rules[]; .type == "required_reviewers" and .prevent_self_review == true and (.reviewers | length > 0))'
-          if [[ $OPERATION == submit-bcr ]]; then
-            # Only submit the public asset tested at this exact master commit.
-            [[ $(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/v$VERSION" --jq .sha) == "$GITHUB_SHA" ]]
-            gh release view "v$VERSION" --json isDraft,isPrerelease | jq -e '(.isDraft == false) and (.isPrerelease == false)'
-            gh release download "v$VERSION" -p "rules_openapi-$VERSION.tar.gz"
-            echo "$DIGEST  rules_openapi-$VERSION.tar.gz" | sha256sum --check
-          fi
 
   release:
     needs: check
@@ -101,37 +137,99 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Require immutable releases before issuance
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.release_settings_reader }}
+        run: |
+          : "${GH_TOKEN:?Configure the protected read-only repository settings token}"
+          gh api "repos/$GITHUB_REPOSITORY/immutable-releases" | jq -e '.enabled == true'
       - name: Package the tested commit
         env:
           DIGEST: ${{ needs.check.outputs.digest }}
         run: |
           python3 tools/release.py "$VERSION" --output-dir dist
           echo "$DIGEST  dist/rules_openapi-$VERSION.tar.gz" | sha256sum --check
-      - name: Publish a new GitHub release
+      - name: Attest the verified source archive
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+          create-storage-record: false
+      - name: Publish or resume a matching draft
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          [[ $(gh api "repos/$GITHUB_REPOSITORY/branches/master" --jq .commit.sha) == "$GITHUB_SHA" ]]
-          existing=$(git ls-remote --tags origin "refs/tags/v$VERSION")
-          [[ -z $existing ]]
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes \
-            "dist/rules_openapi-$VERSION.tar.gz" "dist/rules_openapi-$VERSION.tar.gz.sha256"
+        run: bash tools/publish.sh
 
   submit-bcr:
     needs: check
     if: github.event_name == 'workflow_dispatch' && inputs.operation == 'submit-bcr' && github.ref == 'refs/heads/master'
-    uses: bazel-contrib/publish-to-bcr/.github/workflows/publish.yaml@1ae09341a6014e9bea052879c42392ac6b8b632c # v1.7.0
-    with:
-      environment: submit-bcr
-      tag_name: v${{ inputs.version }}
-      registry_fork: chenrui333/bazel-central-registry
-      draft: true
-      attest: false
-      download_default_release_artifacts: false
-    secrets:
-      # The called job reads the same-named secret from its protected environment.
-      publish_token: ${{ secrets.publish_token }}
+    environment: submit-bcr
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.check.outputs.source }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: bazelbuild/bazel-central-registry
+          path: registry
+          ref: main
+          persist-credentials: false
+      - name: Fetch the exact approved release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.check.outputs.digest }}
+        run: |
+          archive="rules_openapi-$VERSION.tar.gz"
+          gh release download "v$VERSION" -p "$archive" --dir dist
+          echo "$DIGEST  dist/$archive" | sha256sum --check
+      - name: Generate the registry entry from the verified bytes
+        uses: bazel-contrib/publish-to-bcr@cebcb91f934347a6cec8a685b60d07378a8f0e2c
+        with:
+          local-artifact-path: dist
+          local-registry: registry
+          module-version: ${{ inputs.version }}
+          tag: v${{ inputs.version }}
+          templates-dir: .bcr
+      - name: Commit only this module for the validator's comparison with main
+        working-directory: registry
+        run: |
+          git add -- modules/rules_openapi
+          git -c user.name="$GITHUB_ACTOR" -c user.email="$GITHUB_ACTOR_ID+$GITHUB_ACTOR@users.noreply.github.com" \
+            commit -s -m "rules_openapi@$VERSION"
+      - name: Validate with upstream BCR tooling
+        working-directory: registry
+        shell: bash
+        run: |
+          rc=0
+          bazel run //tools:bcr_validation -- --check="rules_openapi@$VERSION" || rc=$?
+          if [[ $rc == 42 ]]; then
+            echo '::notice::BCR maintainer review required before presubmit'
+          else
+            exit "$rc"
+          fi
+      - name: Create a new fork branch and draft PR
+        working-directory: registry
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.publish_token }}
+        run: |
+          : "${GH_TOKEN:?Set publish_token in the protected submit-bcr environment}"
+          branch="rules_openapi-v$VERSION"
+          title="rules_openapi@$VERSION"
+          # The empty expected value means the ref must not exist, even on retry.
+          git -c 'credential.helper=!gh auth git-credential' push \
+            --force-with-lease="refs/heads/$branch:" https://github.com/chenrui333/bazel-central-registry.git \
+            "HEAD:refs/heads/$branch"
+          printf '%s\n\n%s\n' "Source: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION" \
+            'Please confirm the module name. An unrelated Rust project uses rules_openapi in the third-party tomato-bazel registry; it is not this module.' > "$RUNNER_TEMP/pr.md"
+          gh pr create --repo bazelbuild/bazel-central-registry --base main \
+            --head "chenrui333:$branch" --draft --title "$title" --body-file "$RUNNER_TEMP/pr.md"
