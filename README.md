@@ -71,7 +71,9 @@ split specification and custom Java model template.
 The Bzlmod matrix covers Bazel 7.7.3, 8.9.0 and the pinned Bazel 9 version.
 Run `make test` on Linux or macOS with Python 3, `unzip`, `shasum` and a
 JDK on PATH. It performs a clean rebuild; use `bazel build //test/...` for
-a fast incremental build. Windows coverage is a generation smoke build.
+a fast incremental build. Windows CI builds both Java generators, then
+compiles and runs the downstream model and checks incremental builds and
+validation errors with `python test/consumer_test.py ConsumerTest`.
 
 ## openapi_gen
 

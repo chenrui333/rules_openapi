@@ -36,7 +36,8 @@ class ConsumerTest(unittest.TestCase):
         shutil.copy(ROOT / '.bazelversion', self.work)
         (self.work / 'BUILD.bazel.in').rename(self.work / 'BUILD.bazel')
         self.bazel = ['bazel', '--output_base=' + temp.name + '/output']
-        self.addCleanup(subprocess.run, self.bazel + ['shutdown'], cwd=self.work, check=True)
+        # Bazel owns read-only tree artifacts and directory junctions on Windows.
+        self.addCleanup(subprocess.run, self.bazel + ['clean', '--expunge'], cwd=self.work, check=True)
 
     def build(self, *flags, invalid=False):
         result = subprocess.run(self.bazel + [
