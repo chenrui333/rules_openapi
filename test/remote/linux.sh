@@ -7,6 +7,8 @@ mkdir -p "$state/cache"
 boot=$(sha256sum /proc/sys/kernel/random/boot_id | cut -d' ' -f1)
 if [[ $mode == execute ]]; then
   printf '%s\n' "$boot" > "$state/cache/producer"
+  gh release download v1.9.5 --repo TraceMachina/nativelink \
+    --pattern nativelink-1.9.5-x86_64-unknown-linux-musl.tar.gz --output "$state/cache/worker.tgz"
 else
   read -r producer < "$state/cache/producer"
   if [[ ! $producer =~ ^[a-f0-9]{64}$ || $producer == "$boot" ]]; then
@@ -15,10 +17,9 @@ else
   fi
 fi
 
-asset=nativelink-1.9.5-x86_64-unknown-linux-musl.tar.gz
-curl -fsSL "https://github.com/TraceMachina/nativelink/releases/download/v1.9.5/$asset" -o "$state/worker.tgz"
-echo "7fea1fa4748c89cf1609fa9c01a649911a9002fcba01d742c768936974826554  $state/worker.tgz" | sha256sum -c -
-tar -xzf "$state/worker.tgz" -C "$state" nativelink
+# Verify even on replay: do not trust a restored executable.
+echo "7fea1fa4748c89cf1609fa9c01a649911a9002fcba01d742c768936974826554  $state/cache/worker.tgz" | sha256sum -c -
+tar -xzf "$state/cache/worker.tgz" -C "$state" nativelink
 network="reapi-$$"
 docker network create --internal "$network"
 cleanup() {

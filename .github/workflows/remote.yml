@@ -22,6 +22,8 @@ jobs:
         with:
           persist-credentials: false
       - run: bash test/remote/linux.sh execute "$RUNNER_TEMP/reapi"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reapi/cache

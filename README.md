@@ -249,7 +249,8 @@ filename. Version 5 and later use `--global-property` instead of `-D`.
 worker on an internal Docker network, without a checkout mount. It builds the
 Java consumer for a Windows target on Linux with an execution-platform JDK 17.
 The first runner disables cache reads and local fallback. A different runner
-restores only the action cache and content store, disables execution on the
+restores the action cache, content store and verified worker distribution,
+disables execution on the
 server, and requires cache hits. Both compare the generated tree to the archive,
 compile a model and execute it. This checks equivalent Linux x86-64 executors,
 not cache sharing between different JDKs, OSes or architectures.
