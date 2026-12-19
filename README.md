@@ -36,15 +36,18 @@ None is removed on this line.
 
 ## Getting started
 
-Use Bazelisk and a full JDK (17 or 21). For a local checkout next to your
-project, add this to `MODULE.bazel`:
+Use Bazelisk and a full JDK (17 or 21). To install
+[rules_openapi from the Bazel Central Registry](https://registry.bazel.build/modules/rules_openapi/0.1.0),
+add this to `MODULE.bazel`:
 
 ```python
-bazel_dep(name = "rules_openapi")
-local_path_override(module_name = "rules_openapi", path = "../rules_openapi")
+bazel_dep(name = "rules_openapi", version = "0.1.0")
 ```
 
-In `BUILD.bazel`:
+No local checkout or override is needed. Use the default registry: the unrelated
+`tomato-bazel` registry publishes a different project under the same name and version.
+
+Save [widget.yaml](.bcr/test/widget.yaml) next to this `BUILD.bazel`:
 
 ```python
 load("@rules_openapi//openapi:openapi.bzl", "openapi_gen")
@@ -52,11 +55,19 @@ load("@rules_openapi//openapi:openapi.bzl", "openapi_gen")
 openapi_gen(
     name = "client",
     language = "java",
-    spec = "petstore.yaml",
+    model_package = "registry.model",
+    spec = "widget.yaml",
 )
 ```
 
-`bazel build //:client` produces `bazel-bin/client_codegen.srcjar`.
+`bazel build //:client` produces `bazel-bin/client_codegen.srcjar` containing
+`src/main/java/registry/model/Widget.java`. Without a local JDK, let Bazel
+download JDK 21:
+
+```bash
+bazel build --java_runtime_version=remotejdk_21 --tool_java_runtime_version=remotejdk_21 //:client
+```
+
 Use `--output_groups=sources` to request the unpacked tree instead.
 
 ### Bazel 7 WORKSPACE migration
@@ -78,7 +89,7 @@ cli_repository(
 ```
 
 Load `openapi_gen` in BUILD files from `@io_bazel_rules_openapi`.
-When migrating, `bazel_dep(name = "rules_openapi", repo_name = "io_bazel_rules_openapi")`
+When migrating, `bazel_dep(name = "rules_openapi", version = "0.1.0", repo_name = "io_bazel_rules_openapi")`
 keeps these load statements working. New consumers should use Bzlmod.
 
 ### Testing a release candidate

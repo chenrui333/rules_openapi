@@ -15,7 +15,17 @@ Use the [Release workflow](.github/workflows/release.yml) on `master`. Pushes an
 - With a configured cross-repository `publish_token`, dispatch `gh workflow run release.yml --ref master -f operation=submit-bcr -f version="$V" -f confirm="submit-bcr v$V"`. This resolves the tag to a commit, uses its templates and tests the published bytes, even when `master` has advanced. The pinned `bazel-contrib/publish-to-bcr` action generates the entry. The push must create a new fork branch; retries cannot overwrite review changes.
 - **Without a bot credential**, use authenticated `gh`. Clone the current upstream registry, create a branch from `main`, and use the same [Publish to BCR CLI](https://github.com/bazel-contrib/publish-to-bcr) revision and checksum pinned in `tools/release.py`. Run `node /path/to/publish.mjs create-entry --github-repository=chenrui333/rules_openapi --local-artifact-path=/path/to/verified-assets --local-registry=/path/to/bazel-central-registry --templates-dir=/path/to/tagged-checkout/.bcr --module-version="$V" --tag="v$V"`. Confirm `source.json` points to the public release URL, not a local file. Commit only `modules/rules_openapi`, run the validator below, push a new branch to your fork and open a PR against `bazelbuild/bazel-central-registry:main` with `gh pr create`.
 - Run `bazel run //tools:bcr_validation -- --check=rules_openapi@"$V"` in the registry checkout. Resolve failures. Exit 42 means BCR maintainer review is required, not acceptance. Mark the PR ready and ask `@bazelbuild/bcr-maintainers` to unblock new-module CI when needed. Follow the [upstream checklist](https://github.com/bazelbuild/bazel-central-registry/blob/main/docs/README.md); do not skip checks.
-- After acceptance, create a fresh directory with only `bazel_dep(name = "rules_openapi", version = "X.Y.Z")` in `MODULE.bazel`. Copy `BUILD.bazel` and `widget.yaml` from the archive's `.bcr/test/`. Run `bazel --ignore_all_rc_files build --lockfile_mode=off //:client` with no overrides or extra registries. Confirm the archive contains `registry/model/Widget.java`.
+- After acceptance, verify the [public installation](README.md#getting-started) on each supported Bazel version. Copy `BUILD.bazel` and `widget.yaml` from the downloaded archive's `.bcr/test/` into a fresh directory. Add only `bazel_dep(name = "rules_openapi", version = "X.Y.Z")` to `MODULE.bazel`, substituting the released version. Use a fresh cache for each version, with no overrides, mirrors or extra registries:
+
+```bash
+set -eo pipefail
+work=$(mktemp -d)
+bazel --batch --ignore_all_rc_files --output_user_root="$work/output" build \
+  --repository_cache="$work/downloads" --lockfile_mode=off \
+  --java_runtime_version=remotejdk_21 --tool_java_runtime_version=remotejdk_21 //:client
+unzip -p bazel-bin/client_codegen.srcjar src/main/java/registry/model/Widget.java |
+  grep -F 'String getSerial()'
+```
 
 ## Recovery
 
