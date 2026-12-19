@@ -2,9 +2,10 @@
 
 ## 0.1.0
 
-First release of `rules_openapi`. The default generator remains Swagger
-Codegen 2.4.16. Bazel 7.7.3, 8.9.0 and 9.3.3 are tested with Bzlmod;
-use a full JDK 17 or 21. See the [installation and migration guide](https://github.com/chenrui333/rules_openapi/blob/v0.1.0/README.md).
+First release of `rules_openapi`, [available on the Bazel Central Registry](https://registry.bazel.build/modules/rules_openapi/0.1.0).
+The default generator remains Swagger Codegen 2.4.16. Bazel 7.7.3, 8.9.0 and
+9.3.3 are tested with Bzlmod; use a full JDK 17 or 21. See the
+[installation and migration guide](README.md#getting-started).
 
 ### Using the rules
 
